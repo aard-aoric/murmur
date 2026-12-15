@@ -1,0 +1,169 @@
+#!/bin/sh
+# Offline client test: the real aard_GMCP_handler.xml plus tests/plugins/test_probe.xml
+# against tests/fake_mud.py. Two sessions in the same folder, so saved state is tested too.
+cd "$(dirname "$0")/.."
+# the Aardwolf package from Murmur's own copy (quick-start/import.sh), not from MUSHclient
+MC="$PWD/run/client"
+[ -f "$MC/worlds/plugins/aard_GMCP_handler.xml" ] || { echo "run quick-start/import.sh first"; exit 1; }
+APP="$PWD/build/Murmur.app/Contents/MacOS/Murmur"   # macOS
+[ -x "$APP" ] || APP="$PWD/build/Murmur"             # Linux
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+ln -s "$MC/lua" "$T/lua"
+ln -s "$MC/AardwolfPackageChanges.txt" "$T/AardwolfPackageChanges.txt"
+ln -s "$MC/socket" "$T/socket"
+ln -s "$MC/sounds" "$T/sounds"
+WORLD_ID=0123456789abcdef01234567
+# TextWindowX is not part of the Aardwolf package: its checks run only when it is installed
+[ -f "$MC/worlds/plugins/TextWindowX.xml" ] && TWX=1 || TWX=
+
+# a "MUSHclient" state file to import from (read only)
+mkdir -p "$T/import"
+cat > "$T/import/$WORLD_ID-aaaaaaaaaaaaaaaaaaaaaaaa-state.xml" <<XML
+<?xml version="1.0" encoding="iso-8859-1"?>
+<muclient><variables><variable name="imported">yes</variable></variables></muclient>
+XML
+
+# Windows ignores the case of file names and plugins rely on it; Linux does not (onDisk)
+mkdir -p "$T/CaseTest"
+echo 'return "CASEMOD"' > "$T/CaseTest/MixedCase.lua"
+
+session() {   # $1 = session number
+  python3 -I tests/fake_mud.py > "$T/mud$1.out" &
+  MUD=$!
+  while [ ! -s "$T/mud$1.out" ]; do sleep 0.1; done
+  PORT=$(head -1 "$T/mud$1.out")
+  # password "s3cret;x" (with a ';') stored base64 like MUSHclient does
+  cat > "$T/test.mcl" <<XML
+<?xml version="1.0" encoding="iso-8859-1"?>
+<muclient><world id="$WORLD_ID" name="Test" site="127.0.0.1" port="$PORT" player="tester"
+  password="czNjcmV0O3g=" password_base64="y" connect_method="2" /></muclient>
+XML
+  cat > "$T/murmur.ini" <<INI
+[world]
+file=$T/test.mcl
+[paths]
+plugins=$MC/worlds/plugins
+import_state=$T/import
+[plugins]
+load=aard_GMCP_handler.xml, ${TWX:+TextWindowX.xml, }$PWD/tests/plugins/Test_Probe.XML
+skip=Automatic_Backup.xml, plugin_list.xml, plugin_summary.xml, aard_package_update_checker.xml
+INI
+  (cd "$T" && QT_QPA_PLATFORM=offscreen MURMUR_STDOUT=1 MURMUR_MUTE=1 "$APP" --size 1100x750 --quit-after 5 "$@" > "$T/client$1.out" 2>&1)
+  wait $MUD
+  tail -1 "$T/mud$1.out" > "$T/mud$1.json"
+}
+
+if [ -n "$TWX" ]; then
+  set -- --drag 548,333,300,200 \
+    --exec '\\\require "ppi"; local tw = ppi.Load("7ec8ab3ef1c712084b430e1e"); tw.Show("t", { title = "T", lines = { "hi" } }); print("TWX", tw.Exists("t"), WindowInfo("twx_t", 5)); DoAfterSpecial(2.5, [[print("DRAGGED", WindowInfo("twx_t", 10), WindowInfo("twx_t", 11))]], 12)'
+else
+  set --
+fi
+session 1 --click 110,110 "$@" \
+  --exec '\\\Simulate("CRTEST\r\n")' \
+  --exec '\\\Note("SCREENDRAW CHECK")' \
+  --exec 'probe multi' \
+  --exec '\\\Simulate("Tester echo> {end running}\n")' \
+  --exec '\\\PlaySound(0, "1beep.wav", false, 0, 0) PlaySound(0, "2beeps.wav", false, 0, 0) print("SOUNDS", GetSoundStatus(1), GetSoundStatus(2))' \
+  --exec '\\\Simulate([[QUOTE he said "hi" \{ x]] .. "\n")' \
+  --exec '\\\CallPlugin("aaaaaaaaaaaaaaaaaaaaaaaa", "probe_cmd")' \
+  --exec '\\\SetAlphaOption("log_line_preamble_notes", "[%H:%M:%S] ") OpenLog(GetInfo(66) .. "logs\\lgtest.txt", false) Note("LOGGED NOTE") CloseLog() local f = io.open(GetInfo(66) .. "logs/lgtest.txt") local t = f:read("*a") f:close() print("LOGTIME", t:match("^%[%d%d:%d%d:%d%d%] LOGGED NOTE") ~= nil)' \
+  --exec '\\\print("LIBS", bit.test(6, 2), bit.clear(7, 2), utils.tohex(utils.md5("abc")))' \
+  --exec '\\\package.path = "./casetest/?.lua;" .. package.path print("CASE", require("mixedcase"), io.open("CASETEST/MIXEDCASE.LUA") ~= nil, PlaySound(0, "1BEEP.WAV", false, 0, 0))' \
+  --exec 'gmcpdebug 1' \
+  --exec '\\\require "gmcphelper"; print("ROOM=" .. tostring(gmcp("room.info.name")))' \
+  --exec '\\\print("CALL", CallPlugin("aaaaaaaaaaaaaaaaaaaaaaaa", "echo_back", "hi", 21))' \
+  --exec '\\\print("NOPLUGIN", CallPlugin("nope", "x"))' \
+  --exec 'sendgmcp request char' \
+  --exec 'look;say a;;b' \
+  --exec 'blockme' \
+  --exec 'rewriteme' \
+  --exec '\\\clock0 = os.clock() DoAfterSpecial(1, [[print("OSCLOCK", os.clock() - clock0 > 0.9)]], 12)' \
+  --exec 'swallowme' \
+  --exec '\\\local db = sqlite3.open(":memory:"); db:exec("create table t(a); insert into t values (42)"); for r in db:nrows("select a from t") do print("SQLITE", r.a) end; db:close()' \
+  --exec '\\\local n = GetInfo(224) Simulate(string.rep("wrap ", 100) .. "\n") print("ROWS", GetInfo(224) - n)' \
+  --exec '\\\local l, r = GetLinesInBufferCount(), GetInfo(224) Simulate("cutgag") Note("a note") Simulate(" rest\n") print("CUTGAG", GetLinesInBufferCount() - l, GetInfo(224) - r)'
+session 2
+# a full buffer (20000 lines) scrolled back: new lines must not slide the text up (splitscreen, live 13 Dec)
+session 3 --exec '\\\for i = 1, 20100 do Simulate("fill " .. i .. "\n") end DoAfterSpecial(1, [[SetScroll(10000 * GetInfo(212), true) top0 = GetInfo(296) / GetInfo(212) for i = 1, 50 do Simulate("more " .. i .. "\n") end print("FULLSCROLL", top0 - GetInfo(296) / GetInfo(212))]], 12)'
+
+echo "----- session 1 window"; grep -v "^x\{100\}" "$T/client1.out"
+echo "----- session 1, fake MUD received"; cat "$T/mud1.json"
+echo "----- checks"
+fail=0
+check() { if eval "$2"; then echo "PASS  $1"; else echo "FAIL  $1"; fail=1; fi; }
+has() { grep -qF -- "$1" "$T/client1.out"; }
+mud() { grep -qF -- "$1" "$T/mud1.json"; }
+# phase 0
+check "ANSI stripped, text shown"          'has "Welcome to the fake MUD"'
+check "wildcard trigger + send_to script"  'has "PROBE trigger [to the]"'
+check "client said DO GMCP"                'mud "[253, 201]"'
+check "Core.Hello from the real handler"   'mud "Core.Hello"'
+check "Core.Supports.Set sent"             'mud "Core.Supports.Set"'
+check "GMCP stored, gmcp() via CallPlugin" 'has "ROOM=Test Room"'
+check "BroadcastPlugin reached probe"      'has "PROBE broadcast 1 room.info from GMCP_handler"'
+check "alias + SetVariable + ColourNote"   'has "GMCPDebug: simple"'
+check "gmcpdebug shows next GMCP"          'has "Received GMCP: char.vitals"'
+check "CallPlugin multiple returns"        'has "CALL 0 hi! 42 nil true"'
+check "CallPlugin unknown plugin"          'has "NOPLUGIN 30034"'
+check "sendgmcp alias -> GMCP packet"      'mud "\"request char\""'
+check "command stack + ;; literal"         'mud "\"look\", \"say a;b\""'
+# phase 1
+check "MCCP: client said DO 86"            'mud "[253, 86]"'
+check "MCCP: 40 kB compressed line whole"  'awk "length(\$0) == 40000 && /^x+\$/" "$T/client1.out" | grep -q .'
+check "auto-login: name, then password"    'mud "\"lines\": [\"tester\", \"s3cret;x\""'
+check "auto-login: password not shown"     '! has "s3cret"'
+check "omit_from_output removed the line"  '! has "SECRET LINE"'
+check "omitting trigger still ran"         'has "PROBE omitted the secret"'
+check "<timer> fired"                      'has "PROBE tick"'
+check "DoAfterSpecial fired"               'has "PROBE doafter"'
+check "AddTimer takes 0.01 s"              'has "PROBE short timer"'
+check "AddTriggerEx one-shot: first only"  'has "PROBE dyn one" && ! has "PROBE dyn two"'
+check "EnableTriggerGroup"                 'has "PROBE group enabled 1" && has "PROBE group trigger"'
+check "unlabelled triggers get names"      'has "PROBE unlabelled triggers 8 enabled by name 8"'
+check "utils.split"                        'has "PROBE split a|b|c"'
+check "Hyperlink text shown"               'has "[click me]"'
+check "state imported from MUSHclient"     'has "PROBE count=1 imported=yes"'
+check "SetVariable ignores extra arguments" '! grep -q "table: 0x" "$T"/client/state/*aaaaaaaaaaaaaaaaaaaaaaaa* 2>/dev/null && ! grep -q "table: 0x" "$T"/state/*aaaaaaaaaaaaaaaaaaaaaaaa*'
+check "state saved, back next session"     'grep -qF "PROBE count=2 imported=yes" "$T/client2.out"'
+check "sqlite3 (lsqlite3) works"          'has "SQLITE 42"'
+check "miniwindow: text drawn"             'has "PROBE text width ok true"'
+check "miniwindow: pixel colour"           'has "PROBE pixel blue true"'
+check "miniwindow: click -> down, up"      'has "PROBE hotspot down hs" && has "PROBE hotspot up hs left=true"'
+if [ -n "$TWX" ]; then
+  check "TextWindowX window via PPI"         'has "TWX true true"'
+  check "TextWindowX title-bar drag moves it" 'grep -qE "DRAGGED 2[6-9][0-9] 1[89][0-9]" "$T/client1.out"'
+else
+  echo "SKIP  TextWindowX checks (TextWindowX.xml not installed)"
+fi
+check "MUSHclient bit + utils extras"      'has "LIBS true 5 900150983CD24FB0D6963F7D28E17F72"'
+check "trigger script gets the style runs" 'has "PROBE styles 2 green true"'
+check "send_to 14 gets TriggerStyleRuns"   'has "PROBE TSR 2 two"'
+check "skipped plugins stay quiet"         '! has "Please download and install" && ! has "is skipped" && ! has "Please make sure it can be enabled"'
+check "Simulate drops \\r (chat echo blanks)" 'has "PROBE CR dropped"'
+check "log lines get the time (lg)"        'has "LOGTIME true"'
+check "agrees to Aardwolf option 102 (DO 102)" 'mud "[253, 102]"'
+check "terminal type: WILL TTYPE"           'mud "[251, 24]"'
+check "terminal type answers as MUSHclient" 'mud "\"ttype\": [\"MUSHclient" && mud "\"ANSI\", \"MTTS 269\"]"'
+check "102 messages reach OnPluginTelnetOption" 'has "PROBE 102 2 bytes: 100,3"'
+check "OnPluginScreendraw: line once, with styles" 'has "PROBE screendraw 1 SCREENDRAW CHECK 1"'
+check "DINV cmd: mkdir, xcopy, rename, rmdir"   'has "PROBE cmd true true true true data true true"'
+check "multi-line alias send: each line a command" 'has "PROBE multi-line execute reached the alias"'
+check "OnPluginSend can refuse a line"            '! mud "blockme"'
+check "OnPluginSent hears each sent line"         'has "PROBE sent look"'
+check "sends from inside OnPluginSent are dropped" '! mud "fromsent"'
+check "OnPluginCommandEntered rewrites a typed line" 'mud "\"rewritten\"" && ! mud "rewriteme"'
+check "os.clock is wall time (as on Windows)"   'has "OSCLOCK true"'
+check "GetInfo(224) counts display rows (aard_layout scroll bar)" 'grep -q "^ROWS [2-9]" "$T/client1.out"'
+check "a note inside an omitted line stays on screen" 'has "CUTGAG 1 1"'
+check "OnPluginCommandEntered \\r drops it"          '! mud "swallowme"'
+check "utils.hash is SHA-0 (as MUSHclient; DINV)" 'has "PROBE hash 0164b8a914cd2a5e74c4f7ff082c4d97f1edf880 f96cea198ad1dd5617ac084a3d92c6107708c0ef"'
+check "Get...Option on/off values are 1/0 (as MUSHclient)" 'has "PROBE option 1 "'
+check "script wildcards escaped (\\ and \")" 'has "PROBE quote [he said \"hi\" \\{ x]"'
+check "two sounds at once get two buffers"    'has "SOUNDS 1 1"'
+check "expand_variables: @name in match and send" 'has "PROBE expanded [Tester echo> ]" && ! has "Tester echo> {end running}"'
+check "full buffer scrolled back: text stays put" 'grep -qF "FULLSCROLL 50" "$T/client3.out"'
+check "file names in any case: plugin, require, io.open, sound" 'has "CASE CASEMOD true 0"'
+check "no Lua errors"                      '! grep -qi "error" "$T/client1.out" "$T/client2.out"'
+exit $fail

@@ -1,0 +1,119 @@
+// Murmur: a native macOS and Linux client that runs MUSHclient plugins.
+// The working directory is the client directory (GetInfo(66)), like MUSHclient's install folder:
+// it holds murmur.ini, the lua/ folder and state/ (saved plugin state).
+#include "MainWindow.h"
+#include "World.h"
+
+#include <QApplication>
+#include <QMouseEvent>
+#include <QDir>
+#include <QFileInfo>
+#include <QSettings>
+#include <QTimer>
+#include <cstdio>
+
+static QString withSlash(QString dir) { return dir.isEmpty() || dir.endsWith('/') ? dir : dir + '/'; }
+
+int main(int argc, char *argv[])
+{
+    QApplication app(argc, argv);
+
+    World world;
+    world.appDir = QDir::currentPath() + "/";
+    QSettings ini(world.appDir + "murmur.ini", QSettings::IniFormat);
+
+    // Paths are inside the client folder unless the ini gives absolute ones.
+    auto inClient = [&world](const QString &path) {
+        return QDir::isAbsolutePath(path) ? path : world.appDir + path;
+    };
+    // The world file gives site, port, auto-login, the world id and the plugin list (read only).
+    const QString worldFile = inClient(ini.value("world/file", "worlds/Aardwolf.mcl").toString());
+    if (QFileInfo::exists(worldFile)) {
+        QString err;
+        if (!world.loadWorldFile(worldFile, &err)) world.error("World file: " + err);
+    } else if (ini.contains("world/file")) {
+        world.error("World file not found: " + worldFile);
+    }
+    world.host = ini.value("world/host", world.host.isEmpty() ? "aardmud.org" : world.host).toString();
+    world.port = quint16(ini.value("world/port", world.port ? world.port : 4010).toUInt());
+    if (world.worldId.isEmpty()) world.worldId = ini.value("world/id", "murmur").toString();
+    world.pluginsDir = withSlash(inClient(ini.value("paths/plugins", "worlds/plugins").toString()));
+    world.stateDir = world.appDir + "state/";
+    const QString importState = ini.value("paths/import_state").toString();   // tests only
+    world.importStateDir = importState.isEmpty() ? QString() : withSlash(inClient(importState));
+
+    world.offline = QApplication::arguments().contains("--offline");   // before any plugin can Connect()
+    MainWindow window(&world);
+
+    // For tests: MURMUR_STDOUT=1 prints the output window's text when the client quits;
+    // --quit-after N quits after N seconds; each --exec "command" is typed in 1 s after connecting
+    // (or after starting, with --offline).
+    const QStringList args = app.arguments();
+    const int quitAt = int(args.indexOf("--quit-after"));
+    if (quitAt >= 0 && quitAt + 1 < args.size())
+        QTimer::singleShot(int(args[quitAt + 1].toDouble() * 1000), &app, &QApplication::quit);
+    QStringList commands;
+    for (int i = 0; i + 1 < args.size(); ++i)
+        if (args[i] == "--exec") commands << args[i + 1];
+    auto typeCommands = [&world, commands] {
+        QTimer::singleShot(1000, &world, [&world, commands] { for (const QString &c : commands) {
+            const QString command = world.commandEntered(c);   // as if typed
+            if (command != "\t" && command != "\r") world.execute(command);
+        } });
+    };
+    if (args.contains("--offline")) typeCommands();
+    else QObject::connect(&world, &World::connectionChanged, [typeCommands](bool up) { if (up) typeCommands(); });
+    // MURMUR_SNAPSHOT=file.png saves a picture of this window (only) when the client quits
+    QObject::connect(&app, &QApplication::aboutToQuit, [&world, &window] {
+        const QString snapshot = qEnvironmentVariable("MURMUR_SNAPSHOT");
+        if (!snapshot.isEmpty()) window.grab().save(snapshot);
+        world.shutdown();
+        if (qEnvironmentVariableIsSet("MURMUR_STDOUT"))
+            std::fputs((window.outputText() + "\n").toUtf8().constData(), stdout);
+    });
+
+    // Tests: --click X,Y = a left click in the output area (--rclick: right click); --drag X1,Y1,X2,Y2 =
+    // press at the first point, move to the second in steps, release there. 1.5 s after start, 0.5 s apart.
+    int clickDelay = 1500;
+    for (int i = 0; i + 1 < args.size(); ++i) {
+        if (args[i] != "--click" && args[i] != "--rclick" && args[i] != "--drag") continue;
+        const Qt::MouseButton button = args[i] == "--rclick" ? Qt::RightButton : Qt::LeftButton;
+        const QStringList v = args[i + 1].split(',');
+        const QPoint from(v.value(0).toInt(), v.value(1).toInt());
+        const QPoint to = v.size() >= 4 ? QPoint(v[2].toInt(), v[3].toInt()) : from;
+        QTimer::singleShot(clickDelay, &window, [&window, from, to, button] {
+            QWidget *area = window.outputArea();
+            QWidget *target = area->childAt(from);
+            if (!target) target = area;
+            auto send = [&](QEvent::Type type, QPoint at, Qt::MouseButton button, Qt::MouseButtons buttons) {
+                const QPoint local = target->mapFrom(area, at);
+                QMouseEvent e(type, local, target->mapToGlobal(local), button, buttons, Qt::NoModifier);
+                QApplication::sendEvent(target, &e);
+            };
+            send(QEvent::MouseButtonPress, from, button, button);
+            for (int step = 1; step <= 5 && from != to; ++step)
+                send(QEvent::MouseMove, from + (to - from) * step / 5, Qt::NoButton, button);
+            send(QEvent::MouseButtonRelease, to, button, Qt::NoButton);
+        });
+        clickDelay += 500;
+    }
+
+    // --size WxH (tests): a fixed window size, whatever the screen or window.ini says
+    const int sizeAt = int(args.indexOf("--size"));
+    if (sizeAt >= 0 && sizeAt + 1 < args.size()) {
+        const QStringList wh = args[sizeAt + 1].split('x');
+        window.resize(wh.value(0).toInt(), wh.value(1).toInt());
+    }
+
+    window.show();
+    world.skipPlugins = ini.value("plugins/skip").toStringList();
+    for (QString &s : world.skipPlugins) s = s.trimmed();
+    // load = world: the world file's own plugin list, in its order (as MUSHclient)
+    QStringList load = ini.value("plugins/load").toStringList();
+    if (load.size() == 1 && load[0].trimmed() == "world") load = world.worldPlugins;
+    for (const QString &name : load)
+        world.loadPlugin(QDir(world.pluginsDir).absoluteFilePath(QString(name.trimmed()).replace('\\', '/')));
+    if (!args.contains("--offline"))
+        world.connectToMud();
+    return app.exec();
+}

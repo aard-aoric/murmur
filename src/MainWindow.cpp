@@ -1,0 +1,390 @@
+#include "MainWindow.h"
+#include "OutputArea.h"
+#include "Plugin.h"
+#include <QApplication>
+#include <QCloseEvent>
+#include <QScreen>
+#include <QSettings>
+#include <QClipboard>
+#include <QFontDatabase>
+#include <QShortcut>
+#include <QStatusBar>
+#include "World.h"
+
+#include <QDesktopServices>
+#include <QKeyEvent>
+#include <QMenuBar>
+#include <QScrollBar>
+#include <QTextBlock>
+#include <QToolTip>
+#include <QUrl>
+#include <QVBoxLayout>
+
+void CommandLine::remember(const QString &command)
+{
+    if (!command.isEmpty() && (m_history.isEmpty() || m_history.last() != command))
+        m_history.append(command);
+    m_pos = int(m_history.size());
+}
+
+void CommandLine::keyPressEvent(QKeyEvent *e)
+{
+    if (echoMode() == Normal && (e->key() == Qt::Key_Up || e->key() == Qt::Key_Down) && !m_history.isEmpty()) {
+        m_pos = qBound(0, m_pos + (e->key() == Qt::Key_Up ? -1 : 1), int(m_history.size()));
+        setText(m_pos < m_history.size() ? m_history[m_pos] : QString());
+        return;
+    }
+    QLineEdit::keyPressEvent(e);
+}
+
+// The font: murmur.ini [display] if set, else the world file's, else Menlo (macOS) or the
+// system's fixed-width font (Consolas and Dina, the usual MUSHclient fonts, are Windows fonts). Sizes are in MUSHclient's units, Windows points
+// (96 dpi), drawn at the same pixel size as there; macOS points would make them a quarter smaller.
+static QFont clientFont(const World *w, const QString &which)   // which: "output" or "input"
+{
+    const QSettings ini(w->appDir + "murmur.ini", QSettings::IniFormat);
+    QString name = ini.value("display/" + which + "_font").toString();
+    if (name.isEmpty()) name = w->options.value(which + "_font_name");
+    QString size = ini.value("display/" + which + "_font_size").toString();
+    if (size.isEmpty()) size = w->options.value(which + "_font_height", "12");
+    if (!QFontDatabase::hasFamily(name))
+        name = QFontDatabase::hasFamily("Menlo") ? QString("Menlo")
+                                                 : QFontDatabase::systemFont(QFontDatabase::FixedFont).family();
+    QFont font(name);
+    const int points = qBound(6, size.toInt(), 40);
+    font.setPixelSize(qRound(points * 96.0 / 72.0));
+    font.setStyleHint(QFont::Monospace);
+    // plugins that ask for the font (GetAlphaOption("output_font_name"), splitscreen) get this one
+    const_cast<World *>(w)->options[which + "_font_name"] = font.family();
+    const_cast<World *>(w)->options[which + "_font_height"] = QString::number(points);
+    return font;
+}
+
+MainWindow::MainWindow(World *world) : m_world(world)
+{
+    const QFont font = clientFont(world, "output");
+    world->view = this;
+
+    auto *area = new OutputArea(world);   // the text plus the miniwindows
+    m_area = area;
+    m_output = area->text();
+    m_output->setReadOnly(true);
+    m_output->setMaximumBlockCount(20000);
+    m_output->setFont(font);
+    m_output->setFocusPolicy(Qt::NoFocus);
+    m_output->viewport()->installEventFilter(this);
+    m_output->viewport()->setMouseTracking(true);
+
+    m_input = new CommandLine;
+    m_input->setFont(clientFont(world, "input"));
+    // colours from the world file, as MUSHclient (its defaults: black text on white)
+    const QColor inputBack(world->options.value("input_background_colour", "white"));
+    const QColor inputText(world->options.value("input_text_colour", "black"));
+    m_input->setStyleSheet(QString("QLineEdit { background: %1; color: %2; border: 1px solid #303030; padding: 3px; }")
+                               .arg((inputBack.isValid() ? inputBack : QColor(Qt::white)).name(),
+                                    (inputText.isValid() ? inputText : QColor(Qt::black)).name()));
+
+    auto *central = new QWidget;
+    auto *layout = new QVBoxLayout(central);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    layout->addWidget(area, 1);
+    layout->addWidget(m_input);
+    setCentralWidget(central);
+    // Plugin windows keep the positions they had in MUSHclient's (large) window, so Murmur starts
+    // as large as the screen; afterwards it reopens at the size and place it was left (window.ini; murmur.ini is never rewritten).
+    const QByteArray geometry = QSettings(world->appDir + "window.ini", QSettings::IniFormat).value("window/geometry").toByteArray();
+    if (geometry.isEmpty() || !restoreGeometry(geometry)) {
+        if (QScreen *screen = QGuiApplication::primaryScreen()) setGeometry(screen->availableGeometry());
+        else resize(1100, 750);
+    }
+    setWindowTitle(QString("Murmur - %1").arg(world->worldName.isEmpty() ? world->host : world->worldName));
+
+    QMenu *menu = menuBar()->addMenu("Connection");
+    menu->addAction("Connect", QKeySequence("Ctrl+K"), world, &World::connectToMud);
+    menu->addAction("Disconnect", world, &World::disconnectFromMud);
+
+    // Positions of the current MUD line follow edits made before them
+    // (old lines dropped at the top when the window is full).
+    connect(m_output->document(), &QTextDocument::contentsChange, this, [this](int from, int removed, int added) {
+        for (QList<LineRange> &pieces : m_lines)
+            for (LineRange &r : pieces)
+                for (int *pos : {&r.start, &r.end})
+                    if (*pos >= 0 && from < *pos) *pos = qMax(from, *pos + added - removed);
+    });
+    // As MUSHclient's auto pause: scrolled up = paused (new text does not move the view),
+    // back at the bottom = running again. Plugins hear about every move (splitscreen).
+    connect(m_output->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
+        m_paused = value < m_output->verticalScrollBar()->maximum();
+        m_world->callAll("OnPluginDrawOutputWindow", {value + 1, value * outputFontHeight(), QByteArray()});
+    });
+    connect(m_output, &QPlainTextEdit::selectionChanged, this, [this] { m_world->callAll("OnPluginSelectionChanged", {}); });
+    connect(world, &World::outputRun, this, &MainWindow::appendRun);
+    connect(world, &World::outputNewline, this, &MainWindow::newline);
+    connect(world, &World::mudLineBegin, this, [this](long line) { m_lines[line].append(LineRange{endPosition(), -1}); });
+    connect(world, &World::mudLineEnd, this, [this](long line) {
+        if (m_lines.contains(line) && !m_lines[line].isEmpty()) m_lines[line].last().end = endPosition();
+    });
+    connect(world, &World::mudLineDone, this, &MainWindow::mudLineDone);
+    connect(world, &World::commandText, m_input, &QLineEdit::setText);
+    connect(world, &World::titleRequested, this, &QWidget::setWindowTitle);
+    connect(world, &World::serverEcho, this, [this](bool on) {
+        m_input->setEchoMode(on ? QLineEdit::Password : QLineEdit::Normal);
+    });
+    connect(m_input, &QLineEdit::returnPressed, this, [this] {
+        const QString typed = m_input->text();
+        if (m_input->echoMode() != QLineEdit::Normal) {   // password: exactly as typed, not kept
+            m_input->clear();
+            m_world->send(typed.toUtf8(), false);
+            return;
+        }
+        const QString command = m_world->commandEntered(typed);
+        if (command == "\t") return;                     // a plugin kept it (keyboard lockout)
+        m_input->clear();
+        if (command == "\r") return;
+        m_input->remember(typed);
+        // auto_repeat (world file), as MUSHclient: the command stays, selected, so Enter sends it
+        // again and typing replaces it. Set before running it, so a script's SetCommand still wins.
+        if (m_world->options.value("auto_repeat") == "y") {
+            m_input->setText(command);
+            m_input->selectAll();
+        }
+        if (m_world->options.value("unpause_on_send", "1") != "0") {   // typing goes back to the bottom
+            m_paused = false;
+            m_output->verticalScrollBar()->setValue(m_output->verticalScrollBar()->maximum());
+        }
+        if (!m_world->isConnected() && !command.startsWith("\\\\\\")) m_world->warn("Not connected (Connection > Connect, or Cmd+K)");
+        m_world->execute(command);
+    });
+    m_input->setFocus();
+}
+
+int MainWindow::endPosition() const { return m_output->document()->characterCount() - 1; }
+
+// Text goes at the very end; the view follows it unless the user scrolled up.
+void MainWindow::appendRun(const QString &text, const Style &style)
+{
+    QScrollBar *bar = m_output->verticalScrollBar();
+    const bool atBottom = bar->value() >= bar->maximum() - 2;
+    QTextCharFormat format;
+    format.setForeground(style.fg);
+    if (style.bg.isValid()) format.setBackground(style.bg);
+    format.setFontUnderline(style.underline);
+    if (!style.link.isEmpty()) {
+        format.setAnchor(true);
+        format.setAnchorHref((style.url ? "url:" : "cmd:") + style.link);
+        format.setToolTip(style.hint.isEmpty() ? style.link : style.hint);
+    }
+    QTextCursor cursor(m_output->document());
+    cursor.movePosition(QTextCursor::End);
+    cursor.insertText(text, format);
+    if (atBottom && !m_paused) bar->setValue(bar->maximum());
+}
+
+// A full buffer (maximumBlockCount) drops its oldest line on each new one. As MUSHclient, the text shown
+// stays put when scrolled back: the splitscreen's upper part kept sliding up once 20000 lines were in.
+void MainWindow::newline()
+{
+    QTextDocument *doc = m_output->document();
+    QScrollBar *bar = m_output->verticalScrollBar();
+    const bool follow = !m_paused && bar->value() >= bar->maximum() - 40;
+    const QTextBlock top = m_output->cursorForPosition(QPoint(0, 0)).block();   // the top line shown
+    const int topLine = top.firstLineNumber();
+
+    QTextCursor cursor(doc);
+    cursor.movePosition(QTextCursor::End);
+    cursor.insertBlock(QTextBlockFormat(), QTextCharFormat());   // links/colours don't carry over
+
+    if (follow) bar->setValue(bar->maximum());
+    else if (top.isValid()) bar->setValue(bar->value() - (topLine - top.firstLineNumber()));   // lines dropped above it
+}
+
+void MainWindow::mudLineDone(long line, bool omit)
+{
+    const QList<LineRange> pieces = m_lines.take(line);
+    if (!omit) return;
+    for (int i = pieces.size() - 1; i >= 0; --i) {   // last first: earlier positions stay valid
+        const LineRange &r = pieces[i];
+        if (r.start < 0 || r.end < r.start) continue;
+        QTextCursor cursor(m_output->document());
+        cursor.setPosition(r.start);
+        cursor.setPosition(r.end, QTextCursor::KeepAnchor);
+        cursor.removeSelectedText();
+    }
+}
+
+// Hyperlink: click runs the command (as if typed) or opens the web address.
+bool MainWindow::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_output->viewport()) {
+        if (event->type() == QEvent::MouseButtonRelease) {
+            const auto *me = static_cast<QMouseEvent *>(event);
+            const QString href = m_output->anchorAt(me->position().toPoint());
+            if (href.startsWith("url:")) QDesktopServices::openUrl(QUrl(href.mid(4)));
+            else if (href.startsWith("cmd:")) m_world->execute(href.mid(4));
+            if (!href.isEmpty()) { m_input->setFocus(); return true; }
+        } else if (event->type() == QEvent::MouseMove) {
+            const auto *me = static_cast<QMouseEvent *>(event);
+            const QPoint pos = me->position().toPoint();
+            const bool onLink = !m_output->anchorAt(pos).isEmpty();
+            m_output->viewport()->setCursor(onLink ? Qt::PointingHandCursor : Qt::IBeamCursor);
+            if (onLink) QToolTip::showText(me->globalPosition().toPoint(), m_output->cursorForPosition(pos).charFormat().toolTip());
+            else QToolTip::hideText();
+        }
+    }
+    return QMainWindow::eventFilter(watched, event);
+}
+
+// ---------------------------------------------------------------- View
+
+QWidget *MainWindow::outputArea() const { return m_area; }
+
+void MainWindow::selectCommand(int first, int last)
+{
+    const int len = int(m_input->text().size());
+    const int from = qBound(0, first - 1, len);
+    const int to = last < 0 ? len : qBound(from, last, len);
+    m_input->setSelection(from, to - from);
+}
+
+QPair<int, int> MainWindow::commandSelection() const
+{
+    if (!m_input->hasSelectedText()) return {m_input->cursorPosition() + 1, m_input->cursorPosition()};
+    const int start = m_input->selectionStart();
+    return {start + 1, start + int(m_input->selectedText().size())};
+}
+
+void MainWindow::setCommandHeight(int pixels)
+{
+    m_input->setVisible(pixels > 0);
+    if (pixels > 0) m_input->setFixedHeight(pixels);
+}
+
+void MainWindow::setStatus(const QString &text)
+{
+    m_world->statusText = text;
+    statusBar()->showMessage(text);
+}
+
+// MUSHclient menu command names (the ones plugins use)
+bool MainWindow::doCommand(const QString &name)
+{
+    const QString n = name.toLower();
+    if (n == "copy") {
+        const QString sel = m_output->textCursor().selectedText().replace(QChar(0x2029), '\n');
+        QApplication::clipboard()->setText(sel.isEmpty() ? m_input->selectedText() : sel);
+    } else if (n == "paste") m_input->paste();
+    else if (n == "selectall") m_output->selectAll();
+    else if (n == "activateinputarea") m_input->setFocus();
+    else return false;
+    return true;
+}
+
+// MUSHclient key names ("Ctrl+D", "alt + 1", "Numpad8", "PageUp") as Qt shortcuts. Ctrl means
+// the Control key (not Command), so Windows key habits and macOS menu shortcuts do not clash.
+static QKeySequence keyFromName(const QString &name)
+{
+    QStringList parts = name.toLower().remove(' ').split('+', Qt::SkipEmptyParts);
+    if (parts.isEmpty()) return {};
+    const QString key = parts.takeLast();
+    int mods = 0;
+    for (const QString &m : parts) {
+        if (m == "ctrl" || m == "control") mods |= Qt::MetaModifier;   // the Control key on macOS
+        else if (m == "alt") mods |= Qt::AltModifier;
+        else if (m == "shift") mods |= Qt::ShiftModifier;
+    }
+    static const QMap<QString, int> names{
+        {"pageup", Qt::Key_PageUp}, {"pagedown", Qt::Key_PageDown}, {"prior", Qt::Key_PageUp}, {"next", Qt::Key_PageDown},
+        {"home", Qt::Key_Home}, {"end", Qt::Key_End}, {"insert", Qt::Key_Insert}, {"delete", Qt::Key_Delete},
+        {"up", Qt::Key_Up}, {"down", Qt::Key_Down}, {"left", Qt::Key_Left}, {"right", Qt::Key_Right},
+        {"esc", Qt::Key_Escape}, {"escape", Qt::Key_Escape}, {"tab", Qt::Key_Tab}, {"space", Qt::Key_Space},
+        {"enter", Qt::Key_Return}, {"return", Qt::Key_Return}, {"backspace", Qt::Key_Backspace}};
+    static const QMap<QString, int> keypad{
+        {"add", Qt::Key_Plus}, {"subtract", Qt::Key_Minus}, {"multiply", Qt::Key_Asterisk},
+        {"divide", Qt::Key_Slash}, {"decimal", Qt::Key_Period}};
+    if (key.startsWith("numpad") && key.size() == 7 && key[6].isDigit())
+        return QKeySequence(mods | Qt::KeypadModifier | (Qt::Key_0 + key[6].digitValue()));
+    if (keypad.contains(key)) return QKeySequence(mods | Qt::KeypadModifier | keypad[key]);
+    if (names.contains(key)) return QKeySequence(mods | names[key]);
+    if (key.size() >= 2 && key[0] == 'f' && key.mid(1).toInt() >= 1) return QKeySequence(mods | (Qt::Key_F1 + key.mid(1).toInt() - 1));
+    if (key.size() == 1) return QKeySequence(mods | QKeySequence(key.toUpper())[0].key());
+    return {};
+}
+
+void MainWindow::setAccelerator(const QString &key, const QString &send, int sendTo, const QString &pluginId)
+{
+    const QString id = key.toLower().remove(' ');
+    if (m_accels.contains(id)) delete m_accels.take(id).shortcut;
+    if (send.isEmpty()) return;   // empty = remove it
+    const QKeySequence seq = keyFromName(key);
+    if (seq.isEmpty()) { m_world->warn("Accelerator: unknown key '" + key + "'"); return; }
+    auto *sc = new QShortcut(seq, this);
+    sc->setContext(Qt::ApplicationShortcut);
+    m_accels[id] = Accel{sc, send, sendTo, pluginId};
+    connect(sc, &QShortcut::activated, this, [this, id] {
+        const Accel a = m_accels.value(id);
+        Plugin *p = m_world->plugin(a.pluginId);
+        if (!p) return;
+        if (a.sendTo == 10) m_world->execute(a.send);
+        else m_world->sendTo(p, a.sendTo, a.send, "Accelerator: " + id, QString());
+    });
+}
+
+QStringList MainWindow::accelerators() const
+{
+    QStringList out;
+    for (auto it = m_accels.cbegin(); it != m_accels.cend(); ++it) out << it.key() + " = " + it.value().send;
+    return out;
+}
+
+// Output lines are the text view's blocks: line n = block n - 1.
+View::Selection MainWindow::outputSelection() const
+{
+    const QTextCursor c = m_output->textCursor();
+    if (!c.hasSelection()) return {};
+    QTextCursor a(m_output->document()), b(m_output->document());
+    a.setPosition(c.selectionStart());
+    b.setPosition(c.selectionEnd());
+    return {a.blockNumber() + 1, a.positionInBlock() + 1, b.blockNumber() + 1, b.positionInBlock()};
+}
+
+void MainWindow::setOutputSelection(const Selection &s)
+{
+    QTextDocument *doc = m_output->document();
+    const QTextBlock from = doc->findBlockByNumber(s.startLine - 1), to = doc->findBlockByNumber(s.endLine - 1);
+    if (!from.isValid() || !to.isValid()) return;
+    QTextCursor c(doc);
+    c.setPosition(from.position() + qBound(0, s.startColumn - 1, from.length() - 1));
+    c.setPosition(to.position() + qBound(0, s.endColumn, to.length() - 1), QTextCursor::KeepAnchor);
+    m_output->setTextCursor(c);
+}
+
+int MainWindow::scrollPosition() const { return m_output->verticalScrollBar()->value() * outputFontHeight(); }
+
+void MainWindow::setScroll(int position, bool barVisible)
+{
+    m_output->setVerticalScrollBarPolicy(barVisible ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff);
+    QScrollBar *bar = m_output->verticalScrollBar();
+    if (position == -1) bar->setValue(bar->maximum());
+    else if (position >= 0) bar->setValue(position / qMax(1, outputFontHeight()));
+}
+
+bool MainWindow::scrollBarVisible() const { return m_output->verticalScrollBarPolicy() != Qt::ScrollBarAlwaysOff; }
+
+const char *MainWindow::setBackgroundImage(const QString &file, int mode) { return m_area->setBackgroundImage(file, mode); }
+
+int MainWindow::outputFontHeight() const { return QFontMetrics(m_output->font()).height(); }
+
+int MainWindow::outputRowCount() const { return m_output->document()->lineCount(); }
+
+QSize MainWindow::inputFontSize() const
+{
+    const QFontMetrics fm(m_input->font());
+    return QSize(fm.averageCharWidth(), fm.height());
+}
+
+void MainWindow::closeEvent(QCloseEvent *e)
+{
+    QSettings(m_world->appDir + "window.ini", QSettings::IniFormat).setValue("window/geometry", saveGeometry());
+    QMainWindow::closeEvent(e);
+}

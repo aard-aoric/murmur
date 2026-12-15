@@ -1,0 +1,771 @@
+#include "World.h"
+#include "WinCompat.h"
+#include "LuaUtil.h"
+#include "MiniWindow.h"
+#include "Plugin.h"
+
+#include <QDateTime>
+#include <QFile>
+#include <QFileInfo>
+#include <QXmlStreamReader>
+#include <algorithm>
+#include <ctime>
+
+using namespace TelnetCode;
+
+World::World(QObject *parent) : QObject(parent), m_worldScript(std::make_unique<Plugin>(this, true))
+{
+    // MUSHclient's default custom colours, until the world file says otherwise
+    static const QRgb custom[16] = {qRgb(255, 128, 128), qRgb(255, 255, 128), qRgb(128, 255, 128), qRgb(128, 255, 255),
+        qRgb(0, 128, 255), qRgb(255, 128, 192), qRgb(255, 0, 0), qRgb(0, 128, 192), qRgb(255, 0, 255), qRgb(128, 64, 64),
+        qRgb(255, 128, 64), qRgb(0, 128, 128), qRgb(0, 64, 128), qRgb(255, 0, 128), qRgb(0, 128, 0), qRgb(0, 0, 255)};
+    for (int i = 0; i < 16; ++i) { customText[i] = QColor(custom[i]); customBack[i] = Qt::black; }
+    connect(&m_telnet, &Telnet::text, this, &World::onText);
+    connect(&m_telnet, &Telnet::negotiation, this, &World::onNegotiation);
+    connect(&m_telnet, &Telnet::subnegotiation, this, &World::onSubnegotiation);
+    connect(&m_telnet, &Telnet::packet, this, [this](const QByteArray &raw) {
+        callAll("OnPluginPacketReceived", {raw});
+    });
+    connect(&m_telnet, &Telnet::progress, this, &World::warn);
+    connect(&m_telnet, &Telnet::failed, this, [this](const QString &why) { error("Connection failed: " + why); });
+    connect(&m_telnet, &Telnet::connected, this, [this] {
+        m_serverEcho = false;
+        m_agreedDo.clear();
+        m_agreedWill.clear();
+        m_ansi.reset();
+        warn(QString("Connected to %1:%2").arg(host).arg(port));
+        autoLogin();
+        // timers start counting from the connection (MUSHclient's ResetAllTimers)
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        for (Timer &t : m_worldScript->timers) t.reset(now);
+        for (auto &p : m_plugins) for (Timer &t : p->timers) t.reset(now);
+        emit connectionChanged(true);
+        callAll("OnPluginConnect", {});
+    });
+    connect(&m_telnet, &Telnet::disconnected, this, [this] {
+        if (m_serverEcho) { m_serverEcho = false; emit serverEcho(false); }
+        warn("Disconnected");
+        emit connectionChanged(false);
+        callAll("OnPluginDisconnect", {});
+    });
+    connect(&m_timerTick, &QTimer::timeout, this, qOverload<>(&World::checkTimers));
+    m_timerTick.start(100);
+    connect(&m_pluginTick, &QTimer::timeout, this, [this] { callAll("OnPluginTick", {}); });
+    m_pluginTick.start(40);
+}
+
+World::~World()
+{
+    // Members go in reverse order, so the plugins are gone before m_telnet, whose socket then
+    // still emits disconnected(): its handler would call into freed Lua states (crashed on Linux)
+    QObject::disconnect(&m_telnet, nullptr, this, nullptr);
+}
+
+// ---------------------------------------------------------------- miniwindows
+
+MiniWindow *World::window(const QString &name) const
+{
+    const auto it = miniWindows.find(name);
+    return it == miniWindows.end() ? nullptr : it->second.get();
+}
+
+// MUSHclient's SortWindows: by Z-order, then by name.
+std::vector<std::pair<QString, MiniWindow *>> World::windowsInZOrder() const
+{
+    std::vector<std::pair<QString, MiniWindow *>> v;
+    for (const auto &[name, w] : miniWindows) v.emplace_back(name, w.get());
+    std::stable_sort(v.begin(), v.end(), [](const auto &a, const auto &b) { return a.second->zOrder < b.second->zOrder; });
+    return v;
+}
+
+void World::callHotspot(const QString &pluginId, const QString &function, long flags, const QString &hotspotId)
+{
+    if (function.isEmpty()) return;
+    Plugin *p = plugin(pluginId);
+    if (!p || (!p->isWorldScript && !p->enabled)) return;
+    p->call(function, {double(flags), hotspotId.toUtf8()});
+}
+
+bool World::connectToMud()
+{
+    if (offline) { warn("Offline (--offline): not connecting"); return false; }
+    if (!m_telnet.isIdle()) return false;   // a second Connect() must not restart the first
+    m_telnet.connectTo(host, port);
+    return true;
+}
+
+// ---------------------------------------------------------------- world file
+
+// Reads the <world> element of a MUSHclient world file (.mcl). Plugins are not loaded from it.
+bool World::loadWorldFile(const QString &path, QString *error)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) {
+        *error = "cannot open " + path;
+        return false;
+    }
+    worldFile = QFileInfo(path).absoluteFilePath();
+    QXmlStreamReader xml(Plugin::lenientXml(f.readAll()));
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (!xml.isStartElement()) continue;
+        if (xml.name() == u"world") {
+            const QXmlStreamAttributes a = xml.attributes();
+            for (const QXmlStreamAttribute &attr : a) options[attr.name().toString()] = attr.value().toString();
+            worldId = a.value("id").toString();
+            worldName = a.value("name").toString();
+            host = a.value("site").toString();
+            port = quint16(a.value("port").toUInt());
+            player = a.value("player").toString();
+            password = a.value("password").toString();
+            if (a.value("password_base64").toString() == "y")
+                password = QString::fromUtf8(QByteArray::fromBase64(password.toLatin1()));
+            connectMethod = a.value("connect_method").toInt();
+            if (a.hasAttribute("display_my_input")) echoInput = a.value("display_my_input").toString() == "y";
+        } else if (xml.name() == u"connect_text") {
+            connectText = xml.readElementText();
+        } else if (xml.name() == u"include") {
+            const QXmlStreamAttributes a = xml.attributes();
+            if (a.value("plugin").toString() == "y") worldPlugins << a.value("name").toString();
+        } else if (xml.name() == u"colour" && xml.attributes().hasAttribute("seq")) {
+            const QXmlStreamAttributes a = xml.attributes();   // <custom><colour seq="1" text= back= />
+            const int seq = a.value("seq").toInt();
+            if (seq >= 1 && seq <= 16) {
+                if (a.hasAttribute("text")) customText[seq - 1] = QColor::fromString(a.value("text").toString());
+                if (a.hasAttribute("back")) customBack[seq - 1] = QColor::fromString(a.value("back").toString());
+            }
+        }
+    }
+    if (xml.hasError()) {
+        *error = QString("%1 line %2: %3").arg(path).arg(xml.lineNumber()).arg(xml.errorString());
+        return false;
+    }
+    return true;
+}
+
+// As MUSHclient: method 1 sends "connect name password", method 2 the name then the
+// password (never echoed); then the connect text with %name% / %password% filled in.
+void World::autoLogin()
+{
+    if (connectMethod == 1 && !password.isEmpty())
+        send(QString("connect %1 %2").arg(player, password).toUtf8(), false);
+    else if (connectMethod == 2 && !player.isEmpty()) {
+        send(player.toUtf8(), true);
+        if (!password.isEmpty()) send(password.toUtf8(), false);
+    }
+    if (!connectText.isEmpty()) {
+        QString text = connectText;
+        text.replace("%name%", player).replace("%password%", password);
+        send(text.toUtf8(), false);
+    }
+}
+
+// ---------------------------------------------------------------- plugins
+
+void World::loadPlugin(const QString &pathAsGiven)
+{
+    const QString path = onDisk(pathAsGiven);   // world files list plugins in Windows' any-case names
+    const QString fileName = QFileInfo(path).fileName();
+    // [plugins] skip (Windows-only plugins): an inert, disabled placeholder, so plugins that
+    // require it (aard_requirements) see it installed and stay quiet; nothing in it runs
+    if (skipPlugins.contains(fileName, Qt::CaseInsensitive)) {
+        auto stub = std::make_unique<Plugin>(this, false);
+        if (stub->loadHeader(path) && !plugin(stub->id)) {
+            m_plugins.push_back(std::move(stub));
+            pluginListChanged();
+        }
+        return;
+    }
+    auto p = std::make_unique<Plugin>(this, false);
+    QString err;
+    m_loading = p.get();           // it can already see itself (GetPluginInfo) while loading
+    const bool ok = p->load(path, &err);
+    m_loading = nullptr;
+    if (!ok) {
+        error("Plugin load failed: " + QFileInfo(path).fileName() + "\n" + err);
+        return;
+    }
+    if (plugin(p->id)) {
+        error(QString("Plugin %1 (%2) is already installed").arg(p->name, p->id));
+        return;
+    }
+    Plugin *raw = p.get();
+    m_plugins.push_back(std::move(p));
+    raw->call("OnPluginInstall");
+    pluginListChanged();
+}
+
+void World::shutdown()
+{
+    m_timerTick.stop();
+    m_pluginTick.stop();
+    saveAllState();
+    for (auto &p : m_plugins) p->call("OnPluginClose");
+}
+
+void World::saveAllState()
+{
+    for (auto &p : m_plugins)
+        if (p->saveState) p->saveStateNow();
+}
+
+// Later, not now: the caller may be running inside the plugin being replaced.
+void World::reloadPlugin(const QString &id)
+{
+    QTimer::singleShot(0, this, [this, id] {
+        for (size_t i = 0; i < m_plugins.size(); ++i) {
+            Plugin *p = m_plugins[i].get();
+            if (p->id.compare(id, Qt::CaseInsensitive) != 0) continue;
+            const QString file = p->file;
+            if (p->saveState) p->saveStateNow();
+            p->call("OnPluginClose");
+            m_plugins.erase(m_plugins.begin() + qsizetype(i));
+            loadPlugin(file);
+            return;
+        }
+    });
+}
+
+void World::emitRun(const QString &text, const Style &style, bool note)
+{
+    emit outputRun(text, style);
+    (note ? m_noteStyles : m_mudStyles) << StyleRun{text, style.fg, style.bg, style.underline, style.link, style.hint, style.url};
+}
+
+// MUSHclient tells every plugin when plugins come or go; several changes in a row give one call.
+void World::pluginListChanged()
+{
+    if (m_listChangePending) return;
+    m_listChangePending = true;
+    QTimer::singleShot(0, this, [this] {
+        m_listChangePending = false;
+        callAll("OnPluginListChanged", {});
+    });
+}
+
+void World::unloadPlugin(const QString &id)
+{
+    QTimer::singleShot(0, this, [this, id] {
+        for (size_t i = 0; i < m_plugins.size(); ++i) {
+            Plugin *p = m_plugins[i].get();
+            if (p->id.compare(id, Qt::CaseInsensitive) != 0) continue;
+            if (p->saveState) p->saveStateNow();
+            p->call("OnPluginClose");
+            m_plugins.erase(m_plugins.begin() + qsizetype(i));
+            pluginListChanged();
+            return;
+        }
+    });
+}
+
+// As MUSHclient: log_output / log_notes / log_input say which lines go in, and
+// log_line_preamble_<kind> is put in front, with strftime codes (lg sets "[%H:%M:%S] ").
+void World::writeLog(const QString &text, const QString &kind)
+{
+    if (options.value("log_" + kind, "y") == "n") return;
+    QByteArray line;
+    const QByteArray preamble = options.value("log_line_preamble_" + kind).toUtf8();
+    if (!preamble.isEmpty()) {
+        const std::time_t now = std::time(nullptr);
+        char buf[256];
+        const size_t n = std::strftime(buf, sizeof buf, preamble.constData(), std::localtime(&now));
+        line.append(buf, qsizetype(n));
+    }
+    line += text.toUtf8() + "\n";
+    log->write(line);
+    log->flush();   // on disk at once: a log is read while playing (and survives a crash)
+}
+
+bool World::lineAt(long n, Line *out, bool *finished) const
+{
+    const long count = long(lines.size());
+    if (n >= 1 && n <= count) {
+        *out = lines[size_t(n - 1)];
+        if (finished) *finished = true;
+        return true;
+    }
+    if (n == count + 1 && !partialLine().isEmpty()) {
+        *out = Line{partialLine(), m_lineIsNote, false, QDateTime::currentDateTime(), m_lineIsNote ? m_noteStyles : m_mudStyles};
+        if (finished) *finished = false;
+        return true;
+    }
+    return false;
+}
+
+void World::addLine(const QString &text, bool note, bool input)
+{
+    QList<StyleRun> styles;
+    if (input) styles << StyleRun{text, QColor(255, 255, 128), QColor()};
+    else styles.swap(note ? m_noteStyles : m_mudStyles);
+    if (styles.isEmpty()) styles << StyleRun{QString(), AnsiParser::defaultForeground(), QColor()};   // MUSHclient: one empty run
+    lines.push_back(Line{text, note, input, QDateTime::currentDateTime(), styles});
+    ++linesReceived;
+    while (lines.size() > 20000) lines.pop_front();
+    if (log) writeLog(text, note ? "notes" : input ? "input" : "output");
+    // OnPluginScreendraw(type, log, text): 1 note, 2 command; a MUD line (0) only once its
+    // triggers did not omit it (endMudLine)
+    if (note || input) screendraw(note ? 1 : 2, text);
+}
+
+// OnPluginScreendraw, but never from inside itself (a note it prints is a new line too)
+void World::screendraw(int type, const QString &text)
+{
+    if (m_inScreendraw) return;
+    m_inScreendraw = true;
+    callAll("OnPluginScreendraw", {type, bool(log), text.toUtf8()});
+    m_inScreendraw = false;
+}
+
+Plugin *World::plugin(const QString &id) const
+{
+    if (id.isEmpty()) return m_worldScript.get();
+    if (m_loading && m_loading->id.compare(id, Qt::CaseInsensitive) == 0) return m_loading;
+    for (const auto &p : m_plugins)
+        if (p->id.compare(id, Qt::CaseInsensitive) == 0) return p.get();
+    return nullptr;
+}
+
+void World::callAll(const char *function, const QVariantList &args)
+{
+    for (size_t i = 0; i < m_plugins.size(); ++i)   // index: a callback may load plugins
+        m_plugins[i]->call(function, args);
+}
+
+int World::broadcast(int message, const QString &text)
+{
+    Plugin *caller = m_current;
+    const QByteArray callerId = caller && !caller->isWorldScript ? caller->id.toUtf8() : QByteArray();
+    const QByteArray callerName = caller && !caller->isWorldScript ? caller->name.toUtf8() : QByteArray();
+    int count = 0;
+    for (size_t i = 0; i < m_plugins.size(); ++i) {
+        Plugin *p = m_plugins[i].get();
+        if (p == caller || !p->enabled) continue;   // never to ourselves (MUSHclient does the same)
+        bool found = false;
+        p->call("OnPluginBroadcast", {message, callerId, callerName, text.toUtf8()}, nullptr, &found);
+        if (found) ++count;
+    }
+    return count;
+}
+
+// ---------------------------------------------------------------- output
+
+void World::ensureLineStart()
+{
+    if (m_lineOpen) {
+        emit outputNewline();
+        m_lineOpen = false;
+    }
+}
+
+void World::noteRun(const QString &text, const QColor &fg, const QColor &bg,
+                    const QString &link, const QString &hint, bool url)
+{
+    if (!m_lineIsNote) {   // a note never continues a MUD line
+        ensureLineStart();
+        if (m_mudLineStarted && !m_mudLineCut) { emit mudLineEnd(m_mudLineNumber); m_mudLineCut = true; }
+    }
+    const QStringList lines = text.split('\n');
+    for (int i = 0; i < lines.size(); ++i) {
+        if (i > 0) finishNoteLine();
+        m_noteLine += lines[i];
+        if (!lines[i].isEmpty()) {
+            Style s{fg.isValid() ? fg : noteColour(), bg};
+            s.link = link;
+            s.hint = hint;
+            s.url = url;
+            s.underline = !link.isEmpty();
+            emitRun(lines[i], s, true);
+            m_lineOpen = true;
+        }
+    }
+    m_lineIsNote = true;
+}
+
+void World::noteEnd()
+{
+    m_lineIsNote = false;
+    finishNoteLine();
+}
+
+// The note line ends first, then it is recorded: callbacks that run for it (OnPluginScreendraw)
+// must see it once, as a finished line, not again as the unfinished last one.
+void World::finishNoteLine()
+{
+    const QString text = m_noteLine;
+    m_noteLine.clear();
+    emit outputNewline();
+    m_lineOpen = false;
+    addLine(text, true, false);
+}
+
+void World::warn(const QString &text)
+{
+    noteRun(text, QColor(128, 128, 128));
+    noteEnd();
+}
+
+void World::error(const QString &text)
+{
+    noteRun(text, QColor(255, 80, 80));
+    noteEnd();
+}
+
+// ---------------------------------------------------------------- incoming text
+
+void World::onText(const QByteArray &bytes)
+{
+    m_ansi.feed(m_decoder.decode(bytes), [this](const QString &t, const Style &s) { appendMud(t, s); });
+}
+
+void World::appendMud(const QString &text, const Style &style)
+{
+    if (m_lineIsNote) { ensureLineStart(); m_lineIsNote = false; }
+    const QStringList parts = text.split('\n');
+    for (int i = 0; i < parts.size(); ++i) {
+        if (i > 0) endMudLine();
+        if (!m_mudLineStarted) { ensureLineStart(); emit mudLineBegin(++m_mudLineNumber); m_mudLineStarted = true; m_mudLineCut = false; }
+        else if (m_mudLineCut) { emit mudLineBegin(m_mudLineNumber); m_mudLineCut = false; }   // the rest, after a note
+        if (!parts[i].isEmpty()) {
+            emitRun(parts[i], style, false);
+            m_mudLine += parts[i];
+            m_lineOpen = true;
+        }
+    }
+}
+
+// The line is shown while it arrives (prompts too); once it is complete the triggers
+// run, and one with omit_from_output takes it off the screen again.
+void World::endMudLine()
+{
+    emit outputNewline();
+    const long number = m_mudLineNumber;
+    emit mudLineEnd(number);
+    m_lineOpen = false;
+    m_mudLineStarted = false;
+    const QString line = m_mudLine;
+    m_mudLine.clear();
+    // the line's colour runs, as MUSHclient gives them to triggers: {text, length, textcolour, backcolour, style}
+    QVariantList styles;
+    for (const StyleRun &r : m_mudStyles) {
+        const QByteArray text = r.text.toUtf8();
+        styles << QVariantMap{{"text", text}, {"length", double(text.size())},
+                              {"textcolour", double(LuaUtil::toBgr(r.fg))}, {"backcolour", double(r.bg.isValid() ? LuaUtil::toBgr(r.bg) : 0)},
+                              {"style", double(r.underline ? 2 : 0)}};
+    }
+    bool omit = false;
+    // As MUSHclient: the line is in the buffer while its triggers run (GetLinesInBufferCount,
+    // GetLineInfo see it), and leaves it again if a trigger omits it.
+    addLine(line, false, false);
+    const long lineNumber = linesReceived;
+    runMatchers(false, line, &omit, styles);
+    if (omit) {
+        const long newer = linesReceived - lineNumber;   // notes the triggers added after it
+        const long index = long(lines.size()) - 1 - newer;
+        if (index >= 0) lines.erase(lines.begin() + index);
+    }
+    emit mudLineDone(number, omit);
+    if (!omit) screendraw(0, line);
+}
+
+// ---------------------------------------------------------------- triggers / aliases
+
+// Each plugin's list is checked on its own; a match that does not keep evaluating
+// only stops the rest of that plugin's list (as in MUSHclient).
+bool World::runMatchers(bool aliases, const QString &text, bool *omit, const QVariantList &styles)
+{
+    bool matched = false;
+    m_stopTriggers = 0;
+    for (size_t i = 0; i < m_plugins.size(); ++i) {
+        Plugin *p = m_plugins[i].get();
+        if (!p->enabled) continue;
+        const QVector<Matcher> list = aliases ? p->aliases : p->triggers;  // copy: scripts may edit
+        for (const Matcher &m : list) {
+            if (!m.enabled) continue;
+            const QRegularExpressionMatch match = p->matcherRe(m).match(text);
+            if (!match.hasMatch()) continue;
+            matched = true;
+            if (omit && m.omitFromOutput) *omit = true;
+            if (m.oneShot) {   // gone before it runs, so it cannot fire twice
+                auto &live = aliases ? p->aliases : p->triggers;
+                const int idx = aliases ? p->findAlias(m.name) : p->findTrigger(m.name);
+                if (idx >= 0) live.removeAt(idx);
+            }
+            fire(p, m, match, text, aliases, styles);
+            if (!m.keepEvaluating || m_stopTriggers) break;
+        }
+        if (m_stopTriggers == 2) break;
+        m_stopTriggers = 0;
+    }
+    m_stopTriggers = 0;
+    return matched;
+}
+
+// %1, %<name>: the wildcards. Sent to script (12, 14) each one is escaped for a Lua string, as
+// MUSHclient's FixWildcard (\ to \\, " to \"): send code like get("%1") must compile whatever
+// the line holds.
+static QString substitute(const QString &send, const QRegularExpressionMatch &match, bool forScript,
+                         const Plugin *vars = nullptr)
+{
+    auto wildcard = [forScript](QString w) {
+        if (forScript) w.replace('\\', "\\\\").replace('"', "\\\"");
+        return w;
+    };
+    QString out;
+    for (int i = 0; i < send.size(); ++i) {
+        const QChar c = send[i];
+        if (c == '@' && vars) {   // expand_variables: @name, @!name, @@ (one pass with %, as MUSHclient)
+            if (i + 1 < send.size() && send[i + 1] == '@') { out += '@'; ++i; continue; }
+            int j = i + 1;
+            if (j < send.size() && send[j] == '!') ++j;
+            const int start = j;
+            while (j < send.size() && (send[j].isLetterOrNumber() || send[j] == '_')) ++j;
+            if (j == start) { out += c; continue; }
+            out += vars->expandVariable(send.mid(start, j - start), false, false, forScript);
+            i = j - 1;
+            continue;
+        }
+        if (c != '%' || i + 1 >= send.size()) { out += c; continue; }
+        const QChar n = send[i + 1];
+        if (n == '%') { out += '%'; ++i; }
+        else if (n.isDigit()) { out += wildcard(match.captured(n.digitValue())); ++i; }
+        else if (n == '<') {
+            const int close = send.indexOf('>', i + 2);
+            if (close < 0) { out += c; continue; }
+            out += wildcard(match.captured(send.mid(i + 2, close - i - 2)));
+            i = close;
+        } else out += c;
+    }
+    return out;
+}
+
+// MUSHclient's SendTo: where a trigger, alias or timer sends its text.
+void World::sendTo(Plugin *p, int where, const QString &text, const QString &what, const QString &variable)
+{
+    switch (where) {
+    case 0: case 8: case 13: send(text.toUtf8(), false); break;   // world, queue, immediate
+    case 1: emit commandText(text); break;                        // command window
+    case 2: noteRun(text, noteColour()); noteEnd(); break;        // output
+    case 9: p->variables[variable] = text.toUtf8(); break;        // variable
+    case 10: execute(text); break;                                // execute
+    case 12: case 14: p->runCode(text.toUtf8(), what); break;     // script
+    default: warn(QString("%1: send_to=%2 not supported yet").arg(p->name).arg(where));
+    }
+}
+
+void World::fire(Plugin *p, const Matcher &m, const QRegularExpressionMatch &match, const QString &text, bool alias,
+                 const QVariantList &styles)
+{
+    if (!alias && (m.sendTo == 12 || m.sendTo == 14)) p->setGlobal("TriggerStyleRuns", styles);   // as MUSHclient
+    if (!m.send.isEmpty()) {
+        const QString what = QString("%1: %2").arg(alias ? "Alias" : "Trigger", m.name);
+        const QString sendText = substitute(m.send, match, m.sendTo == 12 || m.sendTo == 14,
+                                            m.expandVariables ? p : nullptr);
+        if (alias && m.sendTo == 0) send(sendText.toUtf8(), true);   // alias text sent to the world is echoed
+        else sendTo(p, m.sendTo, sendText, what, m.variable);
+    }
+    if (!m.script.isEmpty()) {
+        QVariantMap wildcards;
+        for (int i = 0; i <= match.lastCapturedIndex(); ++i)
+            wildcards[QString::number(i)] = match.captured(i).toUtf8();
+        for (const QString &name : match.regularExpression().namedCaptureGroups())
+            if (!name.isEmpty()) wildcards[name] = match.captured(name).toUtf8();
+        bool found = false;
+        QVariantList args{m.name.toUtf8(), text.toUtf8(), wildcards};
+        if (!alias) args << QVariant(styles);   // triggers get the colour runs too
+        p->call(m.script, args, nullptr, &found);
+        if (!found) error(QString("%1: script function '%2' not found").arg(p->name, m.script));
+    }
+}
+
+// ---------------------------------------------------------------- timers
+
+void World::checkTimers()
+{
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    checkTimers(m_worldScript.get(), now);
+    for (size_t i = 0; i < m_plugins.size(); ++i)
+        if (m_plugins[i]->enabled) checkTimers(m_plugins[i].get(), now);
+}
+
+// As MUSHclient's CheckTimerList: due timers fire; "every" timers move on one interval,
+// one-shot timers are removed before they run.
+void World::checkTimers(Plugin *p, qint64 now)
+{
+    QStringList due;
+    for (Timer &t : p->timers) {
+        if (!t.enabled || t.fireAt > now) continue;
+        if (!t.activeWhenClosed && !isConnected()) continue;
+        due << t.name;
+    }
+    for (const QString &name : due) {
+        const int idx = p->findTimer(name);
+        if (idx < 0) continue;            // deleted by an earlier timer's script
+        Timer t = p->timers[idx];
+        if (t.oneShot) p->timers.removeAt(idx);
+        else {
+            Timer &live = p->timers[idx];
+            live.fireAt += t.atTime ? qint64(86400) * 1000
+                                    : qint64((t.hour * 3600 + t.minute * 60 + t.second) * 1000);
+            if (live.fireAt <= now) live.reset(now);
+        }
+        if (!t.send.isEmpty()) sendTo(p, t.sendTo, t.send, "Timer: " + t.name, t.variable);
+        if (!t.script.isEmpty()) {
+            bool found = false;
+            p->call(t.script, {t.name.toUtf8()}, nullptr, &found);
+            if (!found) error(QString("%1: timer script '%2' not found").arg(p->name, t.script));
+        }
+    }
+}
+
+// ---------------------------------------------------------------- commands
+
+// As MUSHclient (DoSendMsg): every plugin's OnPluginSend may refuse the line (returns false),
+// then it goes out, then OnPluginSent. Sends from inside OnPluginSent are dropped; sends from
+// inside OnPluginSend skip that hook.
+void World::send(const QByteArray &text, bool echo)
+{
+    if (m_inSent || !isConnected()) return;   // offline: scripts sending fail quietly
+    for (const QByteArray &line : text.split('\n')) {
+        if (!m_inSend) {
+            m_inSend = true;
+            bool allowed = true;
+            for (size_t i = 0; i < m_plugins.size(); ++i) {
+                QVariantList r;
+                if (m_plugins[i]->call("OnPluginSend", {line}, &r) && !r.isEmpty()
+                    && r[0].typeId() == QMetaType::Bool && !r[0].toBool())
+                    allowed = false;
+            }
+            m_inSend = false;
+            if (!allowed) continue;
+            if (!isConnected()) return;   // a callback may have disconnected
+        }
+        m_telnet.sendLine(line);
+        if (echo && echoInput && !m_serverEcho) {
+            emit outputRun(QString::fromUtf8(line), Style{QColor(255, 255, 128), QColor()});
+            addLine(QString::fromUtf8(line), false, true);
+            emit outputNewline();
+            m_lineOpen = false;
+            m_lineIsNote = false;
+            m_mudLine.clear();          // a prompt ended by our echo is not a trigger line
+            m_mudStyles.clear();
+            if (m_mudLineStarted) emit mudLineDone(m_mudLineNumber, false);
+            m_mudLineStarted = false;
+        }
+        m_inSent = true;
+        callAll("OnPluginSent", {line});
+        m_inSent = false;
+    }
+}
+
+// As MUSHclient (CSendView): a typed line (not Execute) goes through every plugin's
+// OnPluginCommandEntered in turn; a string result replaces it. "\t" = not sent, the command
+// box left as it is; "\r" = not sent, box cleared. Plugins that watch for idle time count
+// typed input here (without it, a "no input for 30 minutes" check fires while you are typing).
+QString World::commandEntered(const QString &command)
+{
+    QByteArray text = command.toUtf8();
+    for (size_t i = 0; i < m_plugins.size(); ++i) {
+        QVariantList r;
+        if (m_plugins[i]->call("OnPluginCommandEntered", {text}, &r) && !r.isEmpty()
+            && r[0].typeId() == QMetaType::QByteArray) {
+            text = r[0].toByteArray();
+            if (text == "\t" || text == "\r") break;
+        }
+    }
+    return QString::fromUtf8(text);
+}
+
+void World::execute(const QString &command)
+{
+    static const QString scriptPrefix = "\\\\\\";
+    if (command.startsWith(scriptPrefix)) {
+        m_worldScript->runCode(command.mid(scriptPrefix.size()).toUtf8(), "Command line");
+        return;
+    }
+    // command stack: ';' separates commands, ';;' is a literal ';'; as MUSHclient, each line of a
+    // multi-line text (an alias <send> written over several lines) is a command of its own too
+    QString part;
+    for (int i = 0; i < command.size(); ++i) {
+        if (command[i] == '\r') continue;
+        if (command[i] == '\n') { executeOne(part); part.clear(); }
+        else if (command[i] == ';') {
+            if (i + 1 < command.size() && command[i + 1] == ';') { part += ';'; ++i; continue; }
+            executeOne(part);
+            part.clear();
+        } else part += command[i];
+    }
+    executeOne(part);
+}
+
+void World::executeOne(const QString &command)
+{
+    if (!runMatchers(true, command))
+        send(command.toUtf8(), true);
+}
+
+// ---------------------------------------------------------------- telnet options
+
+bool World::askPlugins(int option, const char *what)
+{
+    bool yes = false;
+    for (size_t i = 0; i < m_plugins.size(); ++i) {
+        QVariantList r;
+        if (m_plugins[i]->call("OnPluginTelnetRequest", {option, QByteArray(what)}, &r) && !r.isEmpty() && r[0].toBool())
+            yes = true;
+    }
+    return yes;
+}
+
+void World::onNegotiation(unsigned char verb, unsigned char option)
+{
+    if (option == ECHO) {
+        if (verb == WILL && !m_serverEcho) { m_serverEcho = true; m_telnet.sendNegotiation(DO, ECHO); emit serverEcho(true); }
+        if (verb == WONT && m_serverEcho) { m_serverEcho = false; m_telnet.sendNegotiation(DONT, ECHO); emit serverEcho(false); }
+        return;
+    }
+    // As MUSHclient (telnet_phases.cpp): it always agrees to SGA and to Aardwolf's option 102
+    // (room name tags, statmon, ... the package turns on with TelnetOptionOn), and it sends a
+    // terminal type when asked; everything else is up to the plugins.
+    const bool always = option == SGA || option == AARDWOLF;
+    switch (verb) {
+    case WILL:
+        if (m_agreedDo.contains(option)) return;
+        if (always || option == MCCP2 || askPlugins(option, "WILL")) {   // we handle compression ourselves
+            m_telnet.sendNegotiation(DO, option);
+            m_agreedDo.insert(option);
+            if (!always && option != MCCP2) callAll("OnPluginTelnetRequest", {int(option), QByteArray("SENT_DO")});
+        } else m_telnet.sendNegotiation(DONT, option);
+        break;
+    case WONT: m_agreedDo.remove(option); break;
+    case DO:
+        if (m_agreedWill.contains(option)) return;
+        if (always || option == TTYPE) {
+            if (option == TTYPE) m_ttypeStep = 0;
+            m_telnet.sendNegotiation(WILL, option);
+            m_agreedWill.insert(option);
+        } else if (askPlugins(option, "DO")) {
+            m_telnet.sendNegotiation(WILL, option);
+            m_agreedWill.insert(option);
+            callAll("OnPluginTelnetRequest", {int(option), QByteArray("SENT_WILL")});
+        } else m_telnet.sendNegotiation(WONT, option);
+        break;
+    case DONT: m_agreedWill.remove(option); break;
+    }
+}
+
+void World::onSubnegotiation(unsigned char option, const QByteArray &data)
+{
+    if (option == MCCP2) return;   // Telnet already switched to decompressing
+    if (option == TTYPE) {         // SEND: the world's terminal id, then ANSI, then MTTS
+        if (data.isEmpty() || data[0] != 1) return;
+        QByteArray reply;
+        if (m_ttypeStep == 0) reply = options.value("terminal_identification", "MUSHclient").left(20).toUtf8();
+        else if (m_ttypeStep == 1) reply = "ANSI";
+        else reply = "MTTS " + QByteArray::number(265 | (options.value("utf_8", "y") == "y" ? 4 : 0));
+        if (m_ttypeStep < 2) ++m_ttypeStep;
+        m_telnet.sendRaw(QByteArray("\xff\xfa\x18\x00", 4) + reply + QByteArray("\xff\xf0", 2));
+        return;
+    }
+    if (option == AARDWOLF) callAll("OnPluginTelnetOption", {data});   // then also as a subnegotiation, as MUSHclient
+    callAll("OnPluginTelnetSubnegotiation", {int(option), data});
+}

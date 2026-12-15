@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+<!DOCTYPE muclient>
+<muclient>
+<plugin name="TestProbe" author="test" id="aaaaaaaaaaaaaaaaaaaaaaaa" language="Lua"
+        purpose="Offline test probe" version="1.0" save_state="y"/>
+<triggers>
+  <!-- a note printed while this line arrives must stay when the line is omitted (Murmur scroll bar, 15 Dec) -->
+  <trigger name="cutgag" enabled="y" match="^cutgag rest$" regexp="y" omit_from_output="y" sequence="100"></trigger>
+  <trigger enabled="y" match="Welcome * fake MUD" send_to="12" sequence="100">
+    <send>Note("PROBE trigger [%1]")</send>
+  </trigger>
+  <trigger enabled="y" match="^SECRET LINE$" regexp="y" omit_from_output="y" send_to="12" sequence="100">
+    <send>Note("PROBE omitted the secret")</send>
+  </trigger>
+  <trigger enabled="y" match="^STYLED (.*)$" regexp="y" script="probe_styles" sequence="100"></trigger>
+  <trigger enabled="y" match="^CRTEST$" regexp="y" send_to="12" sequence="100">
+    <send>Note("PROBE CR dropped")</send>
+  </trigger>
+  <trigger enabled="y" match="^TSR (.*)$" regexp="y" send_to="14" sequence="100">
+    <send>Note("PROBE TSR " .. #TriggerStyleRuns .. " " .. TriggerStyleRuns[2].text)</send>
+  </trigger>
+  <!-- like DINV's get("%1"): the wildcard is escaped for the Lua string -->
+  <trigger enabled="y" match="^QUOTE (.*)$" regexp="y" send_to="12" sequence="100">
+    <send>Note("PROBE quote [%1]")</send>
+  </trigger>
+  <!-- like the GMCP mapper's "@echo_prefix{end running}": @name filled in from the variable -->
+  <trigger enabled="y" match="@probe_prefix{end running}" expand_variables="y" omit_from_output="y" send_to="12" sequence="100">
+    <send>Note("PROBE expanded [@probe_prefix]")</send>
+  </trigger>
+  <trigger enabled="n" group="grp" match="GROUP LINE" send_to="12" sequence="100">
+    <send>Note("PROBE group trigger")</send>
+  </trigger>
+</triggers>
+<aliases>
+  <!-- written over several lines like AreaX's 'home': each line is a command of its own -->
+  <alias enabled="y" match="probe multi" send_to="10" sequence="100">
+  <send>
+probe target
+  </send>
+  </alias>
+  <alias enabled="y" match="probe target" send_to="12" sequence="100">
+    <send>Note("PROBE multi-line execute reached the alias")</send>
+  </alias>
+</aliases>
+<timers>
+  <timer name="tick" enabled="y" second="1.00" send_to="12">
+    <send>if not ticked then ticked = true; Note("PROBE tick") end</send>
+  </timer>
+</timers>
+<script><![CDATA[
+count = (tonumber(GetVariable("count")) or 0) + 1
+SetVariable("probe_prefix", "Tester echo> ")
+SetVariable("count", count, {})   -- a 3rd argument (like serialize.save's 2nd result) must be ignored
+
+function OnPluginInstall()
+  Note("PROBE count=" .. count .. " imported=" .. tostring(GetVariable("imported")))
+  Note("PROBE hash " .. utils.hash("abc") .. " " .. utils.hash(""))   -- MUSHclient's SHS = SHA-0
+  -- MUSHclient gives on/off options as numbers (plugins test "== 1")
+  Note("PROBE option " .. tostring(GetTimerOption("tick", "enabled")) .. " " .. tostring(GetTriggerOption("dyn_missing", "enabled")))
+  Note("PROBE split " .. table.concat(utils.split("a,b,c", ","), "|"))
+  check(AddTriggerEx("dyn", "^Dynamic (\\w+)$", 'Note("PROBE dyn %1")',
+        trigger_flag.Enabled + trigger_flag.RegularExpression + trigger_flag.OneShot + trigger_flag.Temporary,
+        -1, 0, "", "", sendto.script, 100))
+  Note("PROBE group enabled " .. EnableTriggerGroup("grp", true))
+  -- like the Soundpack: it switches its triggers on by the names GetTriggerList gives, so unlabelled
+  -- ones need names too ("*trigger0000000001", as MUSHclient)
+  local unlabelled, enabled = 0, 0
+  for _, n in ipairs(GetTriggerList() or {}) do
+    if n:match("^%*trigger%d+$") then
+      unlabelled = unlabelled + 1
+      if EnableTrigger(n, GetTriggerInfo(n, 8)) == error_code.eOK then enabled = enabled + 1 end
+    end
+  end
+  Note("PROBE unlabelled triggers " .. unlabelled .. " enabled by name " .. enabled)
+  -- a miniwindow at 100,100 (absolute) with one hotspot over all of it
+  check(WindowCreate("probe", 100, 100, 60, 30, miniwin.pos_center_all, miniwin.create_absolute_location, ColourNameToRGB("blue")))
+  check(WindowFont("probe", "f", "Helvetica", 9))
+  Note("PROBE text width ok " .. tostring(WindowText("probe", "f", "Hi", 2, 2, 0, 0, ColourNameToRGB("white")) > 0))
+  Note("PROBE pixel blue " .. tostring(WindowGetPixel("probe", 50, 25) == ColourNameToRGB("blue")))
+  check(WindowAddHotspot("probe", "hs", 0, 0, 0, 0, "", "", "probe_down", "", "probe_up", "a tip", miniwin.cursor_hand, 0))
+  check(WindowShow("probe", true))
+end
+
+-- each shown line once, with its colour runs (splitscreen copies them like this)
+function OnPluginScreendraw(kind, log, text)
+  if text == "SCREENDRAW CHECK" then
+    local n = GetLinesInBufferCount()
+    local st = GetStyleInfo(n)
+    Note("PROBE screendraw " .. kind .. " " .. tostring(GetLineInfo(n, 1)) .. " " .. tostring(st and #st))
+  end
+end
+
+-- typed lines pass OnPluginCommandEntered first (e.g. an idle check counting typed input); a string result replaces the line
+function OnPluginCommandEntered(text)
+  if text == "rewriteme" then return "rewritten" end
+  if text == "swallowme" then return "\r" end
+end
+
+-- a plugin may refuse a line; after a line went out, plugins hear about it (e.g. an idle timer)
+function OnPluginSend(text)
+  if text == "blockme" then return false end
+end
+
+function OnPluginSent(text)
+  if text == "look" then
+    Note("PROBE sent look")
+    Send("fromsent")   -- dropped, as in MUSHclient
+  end
+end
+
+function OnPluginTelnetOption(data)
+  Note("PROBE 102 " .. #data .. " bytes: " .. data:byte(1) .. "," .. data:byte(2))
+end
+
+function probe_styles(name, line, wildcards, styles)
+  Note("PROBE styles " .. #styles .. " " .. styles[2].text .. " " .. tostring(styles[2].textcolour == ColourNameToRGB("lime")))
+end
+
+function probe_down(flags, id) Note("PROBE hotspot down " .. id) end
+function probe_up(flags, id) Note("PROBE hotspot up " .. id .. " left=" .. tostring(bit.band(flags, miniwin.hotspot_got_lh_mouse) ~= 0)) end
+
+function probe_short() Note("PROBE short timer") end
+
+function OnPluginConnect()
+  check(DoAfterSpecial(0.5, 'Note("PROBE doafter")', sendto.script))
+  -- MUSHclient's AddTimer takes any non-zero time (wait.time(0.01) in stock plugins)
+  check(AddTimer("short", 0, 0, 0.01, "", timer_flag.Enabled + timer_flag.OneShot + timer_flag.Temporary, "probe_short"))
+  Hyperlink("say clicked", "[click me]", "a hint", "yellow", "", false)
+  Note("")
+end
+
+function OnPluginBroadcast(msg, id, name, text)
+  if id == "3e7dedbe37e44942dd46d264" then Note("PROBE broadcast " .. msg .. " " .. text .. " from " .. name) end
+end
+
+-- DINV's Windows shell commands (dbot.shell), in a scratch folder under the state folder
+function probe_cmd()
+  local base = GetPluginInfo(GetPluginID(), 20) .. "cmdtest"
+  local d = base .. "\\Player\\current\\"
+  local function sh(c) return utils.shellexecute("cmd", "/C " .. c, GetInfo(64), "open", 0) end
+  local r = {}
+  r[#r+1] = tostring(sh('if not exist "' .. base .. '" mkdir "' .. base .. '" > nul'))
+  r[#r+1] = tostring(sh('if not exist "' .. d .. '" mkdir "' .. d .. '" > nul'))
+  local f = io.open(d .. "x.state", "w") f:write("data") f:close()
+  r[#r+1] = tostring(sh('xcopy /E /I "' .. d .. '" "' .. base .. '\\Player\\backup\\b1" > nul'))
+  r[#r+1] = tostring(sh('rename "' .. base .. '\\Player\\backup\\b1" "b2" > nul'))
+  local g = io.open(base .. "/Player/backup/b2/x.state") r[#r+1] = g and g:read("*a") or "missing" if g then g:close() end
+  r[#r+1] = tostring(sh('rmdir /s /q "' .. base .. '" > nul'))
+  r[#r+1] = tostring(utils.readdir(base) == nil)
+  Note("PROBE cmd " .. table.concat(r, " "))
+end
+
+function echo_back(a, b) return a .. "!", b * 2, nil, true end
+]]></script>
+</muclient>

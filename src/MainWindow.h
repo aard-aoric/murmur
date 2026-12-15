@@ -1,0 +1,78 @@
+// Output window + command line.
+#pragma once
+#include "Ansi.h"
+#include "World.h"
+#include <QMap>
+#include <QLineEdit>
+#include <QMainWindow>
+#include <QPlainTextEdit>
+#include <QStringList>
+
+class CommandLine : public QLineEdit {
+    Q_OBJECT
+public:
+    using QLineEdit::QLineEdit;
+    void remember(const QString &command);
+protected:
+    void keyPressEvent(QKeyEvent *e) override;   // up/down = history
+private:
+    QStringList m_history;
+    int m_pos = 0;
+};
+
+class QShortcut;
+class OutputArea;
+
+class MainWindow : public QMainWindow, public View {
+    Q_OBJECT
+public:
+    explicit MainWindow(World *world);
+
+    // View (what the Lua API reaches in the window)
+    QString commandText() const override { return m_input->text(); }
+    void setCommandText(const QString &text) override { m_input->setText(text); }
+    void selectCommand(int first, int last) override;
+    QPair<int, int> commandSelection() const override;
+    int commandCursor() const override { return m_input->cursorPosition() + 1; }
+    void setCommandHeight(int pixels) override;
+    int commandHeight() const override { return m_input->isVisible() ? m_input->height() : 0; }
+    void setStatus(const QString &text) override;
+    bool doCommand(const QString &name) override;
+    void setAccelerator(const QString &key, const QString &send, int sendTo, const QString &pluginId) override;
+    QStringList accelerators() const override;
+    Selection outputSelection() const override;
+    void setOutputSelection(const Selection &s) override;
+    int scrollPosition() const override;
+    void setScroll(int position, bool barVisible) override;
+    bool scrollBarVisible() const override;
+    void setPaused(bool paused) override { m_paused = paused; }
+    bool paused() const override { return m_paused; }
+    const char *setBackgroundImage(const QString &file, int mode) override;
+    int outputFontHeight() const override;
+    int outputRowCount() const override;
+    QSize inputFontSize() const override;
+    QString outputText() const { return m_output->toPlainText(); }
+    QWidget *outputArea() const;
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;   // link clicks + hover
+    void closeEvent(QCloseEvent *e) override;                     // remembers the window's size and place
+
+private:
+    void appendRun(const QString &text, const Style &style);
+    void newline();
+    void mudLineDone(long line, bool omit);
+    int endPosition() const;
+
+    World *m_world;
+    OutputArea *m_area;
+    bool m_paused = false;
+    struct Accel { QShortcut *shortcut; QString send; int sendTo; QString pluginId; };
+    QMap<QString, Accel> m_accels;   // by MUSHclient key name
+    QPlainTextEdit *m_output;
+    CommandLine *m_input;
+    struct LineRange { int start = -1, end = -1; };   // document positions of a piece of a MUD line
+    // lines whose triggers have not finished (normally one); a note printed while a line was
+    // arriving splits it in pieces, and an omitted line takes only its own pieces off the screen
+    QMap<long, QList<LineRange>> m_lines;
+};

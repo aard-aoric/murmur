@@ -1,0 +1,46 @@
+// The output area: the text view (inside the text rectangle) plus the miniwindows, drawn
+// under it (flag 1) or over it, with their hotspots. Ported from MUSHclient's mushview.cpp
+// (Calculate_MiniWindow_Rectangles, Mouse_*_MiniWindow).
+#pragma once
+#include <QPlainTextEdit>
+#include <QWidget>
+
+class World;
+class MiniWindow;
+struct Hotspot;
+
+class OutputArea : public QWidget {
+    Q_OBJECT
+public:
+    OutputArea(World *world, QWidget *parent = nullptr);
+    QPlainTextEdit *text() const { return m_text; }
+    QString showMenu(MiniWindow *w, int x, int y, const QString &items);
+    const char *setBackgroundImage(const QString &file, int mode);   // "" removes it
+
+protected:
+    void paintEvent(QPaintEvent *) override;
+    void resizeEvent(QResizeEvent *) override;
+
+private:
+    friend class WindowLayer;
+    void relayout();                             // positions, text rectangle, overlay mask
+    void layoutWindows(bool underneath);
+    void paintWindows(QPainter &p, bool underneath);
+    // mouse, from the overlay (positions are output-area coordinates)
+    void mouseMoved(QPoint pos, Qt::KeyboardModifiers mods);
+    void mousePressed(QPoint pos, Qt::MouseButton button, Qt::KeyboardModifiers mods, bool doubleClick);
+    void mouseReleased(QPoint pos);
+    bool wheel(QPoint pos, int delta, Qt::KeyboardModifiers mods);
+    void left();                                  // the mouse left all miniwindows
+    MiniWindow *hit(QPoint pos, QString *windowName, QString *hotspotId) const;
+    void call(MiniWindow *w, const QString &function, long flags, const QString &hotspotId);
+    void setHotspotCursor(const Hotspot *h);
+
+    World *m_world;
+    QPlainTextEdit *m_text;
+    QWidget *m_overlay;
+    QString m_previousWindow;   // the window the mouse was last over (or pressed in)
+    QString m_downWindow;       // the window a button went down in
+    QImage m_background;        // SetBackgroundImage, drawn under everything
+    int m_backgroundMode = 0;
+};
