@@ -10,8 +10,13 @@ which you download separately and import.
 
 **Tested on:** macOS on Apple Silicon (played on daily), Ubuntu 24.04 on arm64 and x86_64 (the
 offline tests). Murmur also runs on Linux: it was played live on Ubuntu 24.04 arm64 in Docker,
-on a virtual screen without sound. **Untested:** macOS on Intel, Fedora, Arch. Their scripts are written but have
-never been run; if you try one, please open an issue saying whether it worked.
+on a virtual screen without sound. With a VNC viewer such as noVNC, that setup can be played from
+a phone's browser; this repository does not include it. **Warning:** a VNC session controls your
+logged-in character, so keep its port on your own network with a password, never open to the
+internet.
+
+**Untested:** macOS on Intel, Fedora, Arch. Their scripts are written but have never been run;
+if you try one, please open an issue saying whether it worked.
 
 **About:** Murmur was written mostly with Claude (Anthropic's AI), as a way to give back to the
 Aardwolf community. It is provided as is, under the MIT licence. Issues and reports are welcome,
