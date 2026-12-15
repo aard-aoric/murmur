@@ -5,6 +5,7 @@
 #include "World.h"
 
 #include <QApplication>
+#include <QContextMenuEvent>
 #include <QMouseEvent>
 #include <QDir>
 #include <QFileInfo>
@@ -94,6 +95,11 @@ int main(int argc, char *argv[])
             for (int step = 1; step <= 5 && from != to; ++step)
                 send(QEvent::MouseMove, from + (to - from) * step / 5, Qt::NoButton, button);
             send(QEvent::MouseButtonRelease, to, button, Qt::NoButton);
+            if (button == Qt::RightButton) {   // the platform follows a real right click with a context menu event
+                const QPoint local = target->mapFrom(area, to);
+                QContextMenuEvent e(QContextMenuEvent::Mouse, local, target->mapToGlobal(local));
+                QApplication::sendEvent(target, &e);
+            }
         });
         clickDelay += 500;
     }

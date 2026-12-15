@@ -349,6 +349,7 @@ bool Plugin::parseXmlData(const QByteArray &data, const QString &path, QString *
             m.regexp = boolAttr(a, "regexp", false);
             m.ignoreCase = boolAttr(a, "ignore_case", false);
             m.expandVariables = boolAttr(a, "expand_variables", false);
+            m.menu = boolAttr(a, "menu", false);
             m.match = a.value("match").toString();
             if (!m.compile())
                 world->warn(QString("%1: bad %2 pattern '%3': %4").arg(name, isTrigger ? "trigger" : "alias", m.match, m.re.errorString()));

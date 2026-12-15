@@ -41,6 +41,10 @@ probe target
   <alias enabled="y" match="probe target" send_to="12" sequence="100">
     <send>Note("PROBE multi-line execute reached the alias")</send>
   </alias>
+  <!-- menu="y": listed in the output's right-click menu as "Probe Menu Item" (runs "Probe_Menu_Item:<plugin id>") -->
+  <alias name="Probe_Menu_Item" enabled="y" match="Probe_Menu_Item:aaaaaaaaaaaaaaaaaaaaaaaa" menu="y" send_to="12" sequence="100">
+    <send>Note("PROBE menu alias ran")</send>
+  </alias>
 </aliases>
 <timers>
   <timer name="tick" enabled="y" second="1.00" send_to="12">

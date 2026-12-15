@@ -64,11 +64,17 @@ private:
     void newline();
     void mudLineDone(long line, bool omit);
     int endPosition() const;
+    void makeActions();                          // Edit / View menu actions, shared with the output's right-click menu
+    void showOutputMenu(const QPoint &globalPos);
+    void find(bool again);
+    void setOutputFont(const QString &family, int points);   // applies it and remembers it (window.ini)
 
     World *m_world;
     OutputArea *m_area;
     PluginsDialog *m_plugins = nullptr;   // the Plugins window, made on first use
     bool m_paused = false;
+    QAction *m_copy, *m_copyHtml, *m_selectAll, *m_find, *m_findNext, *m_font, *m_bigger, *m_smaller, *m_pluginsAct;
+    QString m_findText;
     struct Accel { QShortcut *shortcut; QString send; int sendTo; QString pluginId; };
     QMap<QString, Accel> m_accels;   // by MUSHclient key name
     QPlainTextEdit *m_output;

@@ -49,7 +49,7 @@ import_state=$T/import
 load=aard_GMCP_handler.xml, ${TWX:+TextWindowX.xml, }$PWD/tests/plugins/Test_Probe.XML
 skip=Automatic_Backup.xml, plugin_list.xml, plugin_summary.xml, aard_package_update_checker.xml
 INI
-  (cd "$T" && QT_QPA_PLATFORM=offscreen MURMUR_STDOUT=1 MURMUR_MUTE=1 "$APP" --size 1100x750 --quit-after 5 "$@" > "$T/client$1.out" 2>&1)
+  (cd "$T" && QT_QPA_PLATFORM=offscreen MURMUR_STDOUT=1 MURMUR_MUTE=1 MURMUR_MENU_LOG=1 "$APP" --size 1100x750 --quit-after 5 "$@" > "$T/client$1.out" 2>&1)
   wait $MUD
   tail -1 "$T/mud$1.out" > "$T/mud$1.json"
 }
@@ -60,7 +60,7 @@ if [ -n "$TWX" ]; then
 else
   set --
 fi
-session 1 --click 110,110 "$@" \
+session 1 --click 110,110 "$@" --rclick 900,500 \
   --exec '\\\Simulate("CRTEST\r\n")' \
   --exec '\\\Note("SCREENDRAW CHECK")' \
   --exec 'probe multi' \
@@ -81,6 +81,8 @@ session 1 --click 110,110 "$@" \
   --exec 'rewriteme' \
   --exec '\\\clock0 = os.clock() DoAfterSpecial(1, [[print("OSCLOCK", os.clock() - clock0 > 0.9)]], 12)' \
   --exec 'swallowme' \
+  --exec 'Probe_Menu_Item:aaaaaaaaaaaaaaaaaaaaaaaa' \
+  --exec '\\\Simulate("\27[1;31mREDWORD\27[0m plain\n") local n = GetLinesInBufferCount() SetSelection(n, n, 1, 14) CallPlugin("04d9e64f835452b045b427a7", "CopyScript", "") print("COLCOPY", GetClipboard())' \
   --exec '\\\local db = sqlite3.open(":memory:"); db:exec("create table t(a); insert into t values (42)"); for r in db:nrows("select a from t") do print("SQLITE", r.a) end; db:close()' \
   --exec '\\\local n = GetInfo(224) Simulate(string.rep("wrap ", 100) .. "\n") print("ROWS", GetInfo(224) - n)' \
   --exec '\\\local l, r = GetLinesInBufferCount(), GetInfo(224) Simulate("cutgag") Note("a note") Simulate(" rest\n") print("CUTGAG", GetLinesInBufferCount() - l, GetInfo(224) - r)'
@@ -165,6 +167,9 @@ check "OnPluginCommandEntered rewrites a typed line" 'mud "\"rewritten\"" && ! m
 check "os.clock is wall time (as on Windows)"   'has "OSCLOCK true"'
 check "GetInfo(224) counts display rows (aard_layout scroll bar)" 'grep -q "^ROWS [2-9]" "$T/client1.out"'
 check "a note inside an omitted line stays on screen" 'has "CUTGAG 1 1"'
+check "right click on the text: Murmur's menu with the plugins' menu aliases" 'grep -qE "^OUTPUTMENU \\^?Copy\\|\\^?Copy as HTML\\|.*Probe Menu Item\\|Select All\\|-\\|Find\\.\\.\\.\\|Find Next\\|-\\|Font\\.\\.\\.\\|Bigger Text\\|Smaller Text\\|-\\|Plugins\\.\\.\\.$" "$T/client1.out"'
+check "a menu alias runs as name:pluginid"  'has "PROBE menu alias ran"'
+check "Copy With Colour (Aardwolf package) copies colour codes" 'has "COLCOPY @x196REDWORD@w"'
 check "OnPluginCommandEntered \\r drops it"          '! mud "swallowme"'
 check "utils.hash is SHA-0 (as MUSHclient; DINV)" 'has "PROBE hash 0164b8a914cd2a5e74c4f7ff082c4d97f1edf880 f96cea198ad1dd5617ac084a3d92c6107708c0ef"'
 check "Get...Option on/off values are 1/0 (as MUSHclient)" 'has "PROBE option 1 "'

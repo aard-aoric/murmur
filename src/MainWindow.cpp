@@ -12,7 +12,13 @@
 #include <QStatusBar>
 #include "World.h"
 
+#include <QContextMenuEvent>
 #include <QDesktopServices>
+#include <QMenu>
+#include <QFontDialog>
+#include <QInputDialog>
+#include <QMimeData>
+#include <QTextDocumentFragment>
 #include <QKeyEvent>
 #include <QMenuBar>
 #include <QScrollBar>
@@ -38,15 +44,17 @@ void CommandLine::keyPressEvent(QKeyEvent *e)
     QLineEdit::keyPressEvent(e);
 }
 
-// The font: murmur.ini [display] if set, else the world file's, else Menlo (macOS) or the
+// The font: the one picked in View > Font (window.ini [display]), else murmur.ini [display], else the world file's, else Menlo (macOS) or the
 // system's fixed-width font (Consolas and Dina, the usual MUSHclient fonts, are Windows fonts). Sizes are in MUSHclient's units, Windows points
 // (96 dpi), drawn at the same pixel size as there; macOS points would make them a quarter smaller.
 static QFont clientFont(const World *w, const QString &which)   // which: "output" or "input"
 {
-    const QSettings ini(w->appDir + "murmur.ini", QSettings::IniFormat);
-    QString name = ini.value("display/" + which + "_font").toString();
+    const QSettings picked(w->appDir + "window.ini", QSettings::IniFormat), ini(w->appDir + "murmur.ini", QSettings::IniFormat);
+    QString name = picked.value("display/" + which + "_font").toString();
+    if (name.isEmpty()) name = ini.value("display/" + which + "_font").toString();
     if (name.isEmpty()) name = w->options.value(which + "_font_name");
-    QString size = ini.value("display/" + which + "_font_size").toString();
+    QString size = picked.value("display/" + which + "_font_size").toString();
+    if (size.isEmpty()) size = ini.value("display/" + which + "_font_size").toString();
     if (size.isEmpty()) size = w->options.value(which + "_font_height", "12");
     if (!QFontDatabase::hasFamily(name))
         name = QFontDatabase::hasFamily("Menlo") ? QString("Menlo")
@@ -104,11 +112,10 @@ MainWindow::MainWindow(World *world) : m_world(world)
     QMenu *menu = menuBar()->addMenu("Connection");
     menu->addAction("Connect", QKeySequence("Ctrl+K"), world, &World::connectToMud);
     menu->addAction("Disconnect", world, &World::disconnectFromMud);
-    menuBar()->addMenu("Plugins")->addAction("Plugins...", this, [this] {
-        if (!m_plugins) m_plugins = new PluginsDialog(m_world, this);
-        m_plugins->show();
-        m_plugins->raise();
-    });
+    makeActions();
+    menuBar()->addMenu("Edit")->addActions({m_copy, m_copyHtml, m_selectAll, m_find, m_findNext});
+    menuBar()->addMenu("View")->addActions({m_font, m_bigger, m_smaller});
+    menuBar()->addMenu("Plugins")->addAction(m_pluginsAct);
 
     // Positions of the current MUD line follow edits made before them
     // (old lines dropped at the top when the window is full).
@@ -167,6 +174,114 @@ MainWindow::MainWindow(World *world) : m_world(world)
 
 int MainWindow::endPosition() const { return m_output->document()->characterCount() - 1; }
 
+void MainWindow::makeActions()
+{
+    auto act = [this](const QString &text, const QKeySequence &key, auto fn) {
+        auto *a = new QAction(text, this);
+        if (!key.isEmpty()) a->setShortcut(key);
+        connect(a, &QAction::triggered, this, fn);
+        return a;
+    };
+    m_copy = act("Copy", QKeySequence::Copy, [this] { doCommand("copy"); });
+    // as MUSHclient's Copy as HTML: the coloured text for rich editors, its HTML source for plain ones (forum posts)
+    m_copyHtml = act("Copy as HTML", QKeySequence(), [this] {
+        const QTextCursor c = m_output->textCursor();
+        if (!c.hasSelection()) return;
+        const QString html = QTextDocumentFragment(c).toHtml();
+        auto *mime = new QMimeData;
+        mime->setHtml(html);
+        mime->setText(html);
+        QApplication::clipboard()->setMimeData(mime);
+    });
+    m_selectAll = act("Select All", QKeySequence(), [this] { m_output->selectAll(); });   // no Cmd+A: it belongs to the input line
+    m_find = act("Find...", QKeySequence::Find, [this] { find(false); });
+    m_findNext = act("Find Next", QKeySequence::FindNext, [this] { find(true); });
+    m_font = act("Font...", QKeySequence(), [this] {
+        const QFont now = m_output->font();
+        bool ok = false;
+        QFont start(now.family());
+        start.setPointSize(m_world->options.value("output_font_height", "12").toInt());   // MUSHclient points, as in the world file
+        const QFont f = QFontDialog::getFont(&ok, start, this, "Output font", QFontDialog::MonospacedFonts);
+        if (ok) setOutputFont(f.family(), f.pointSize() > 0 ? f.pointSize() : 12);
+    });
+    auto step = [this](int by) {
+        setOutputFont(m_output->font().family(), m_world->options.value("output_font_height", "12").toInt() + by);
+    };
+    m_bigger = act("Bigger Text", QKeySequence::ZoomIn, [step] { step(1); });
+    m_smaller = act("Smaller Text", QKeySequence::ZoomOut, [step] { step(-1); });
+    m_pluginsAct = act("Plugins...", QKeySequence(), [this] {
+        if (!m_plugins) m_plugins = new PluginsDialog(m_world, this);
+        m_plugins->show();
+        m_plugins->raise();
+    });
+}
+
+// Right click on the text: copy, find, font, and the plugins' menu aliases (MUSHclient shows those on Ctrl+click,
+// e.g. the Aardwolf package's "Copy With Colour"; picking one runs "name:pluginid", which the alias matches).
+void MainWindow::showOutputMenu(const QPoint &globalPos)
+{
+    const bool selected = m_output->textCursor().hasSelection();
+    m_copy->setEnabled(selected || m_input->hasSelectedText());
+    m_copyHtml->setEnabled(selected);
+    QMenu menu;
+    menu.addActions({m_copy, m_copyHtml});
+    QMap<QString, QString> aliases;   // shown text -> command, sorted by text
+    for (const auto &p : m_world->plugins()) {
+        if (!p->enabled) continue;
+        for (const Matcher &m : p->aliases)
+            if (m.menu && m.enabled && !m.name.isEmpty()) aliases.insert(QString(m.name).replace('_', ' '), m.name + ":" + p->id);
+    }
+    for (auto it = aliases.cbegin(); it != aliases.cend(); ++it) {
+        const QString command = it.value();
+        menu.addAction(it.key(), this, [this, command] { m_world->execute(command); });
+    }
+    menu.addAction(m_selectAll);
+    menu.addSeparator();
+    menu.addActions({m_find, m_findNext});
+    menu.addSeparator();
+    menu.addActions({m_font, m_bigger, m_smaller});
+    menu.addSeparator();
+    menu.addAction(m_pluginsAct);
+    if (qEnvironmentVariableIsSet("MURMUR_MENU_LOG")) {   // tests: print the menu, pick nothing
+        QStringList items;
+        for (QAction *a : menu.actions()) items << (a->isSeparator() ? "-" : (a->isEnabled() ? "" : "^") + a->text());
+        m_world->noteRun("OUTPUTMENU " + items.join('|'), QColor());
+        m_world->noteEnd();
+        return;
+    }
+    menu.exec(globalPos);
+}
+
+// Find: upwards from the selection (or the bottom), as MUSHclient searches back through what came in; wraps round.
+void MainWindow::find(bool again)
+{
+    if (!again || m_findText.isEmpty()) {
+        bool ok = false;
+        const QString text = QInputDialog::getText(this, "Find", "Find in the output:", QLineEdit::Normal, m_findText, &ok);
+        if (!ok || text.isEmpty()) return;
+        m_findText = text;
+    }
+    QTextDocument *doc = m_output->document();
+    QTextCursor from = m_output->textCursor();
+    if (!from.hasSelection()) from.movePosition(QTextCursor::End);
+    QTextCursor hit = doc->find(m_findText, from.selectionStart(), QTextDocument::FindBackward);
+    if (hit.isNull()) hit = doc->find(m_findText, doc->characterCount() - 1, QTextDocument::FindBackward);
+    if (hit.isNull()) { m_world->warn("Not found: " + m_findText); return; }
+    m_output->setTextCursor(hit);
+    m_output->ensureCursorVisible();
+}
+
+void MainWindow::setOutputFont(const QString &family, int points)
+{
+    points = qBound(6, points, 40);
+    QSettings picked(m_world->appDir + "window.ini", QSettings::IniFormat);
+    picked.setValue("display/output_font", family);
+    picked.setValue("display/output_font_size", points);
+    picked.sync();
+    m_output->setFont(clientFont(m_world, "output"));   // also tells plugins (GetAlphaOption("output_font_name"))
+    statusBar()->showMessage(QString("Output font: %1 %2").arg(m_output->font().family()).arg(points), 3000);
+}
+
 // Text goes at the very end; the view follows it unless the user scrolled up.
 void MainWindow::appendRun(const QString &text, const Style &style)
 {
@@ -223,6 +338,10 @@ void MainWindow::mudLineDone(long line, bool omit)
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == m_output->viewport()) {
+        if (event->type() == QEvent::ContextMenu) {
+            showOutputMenu(static_cast<QContextMenuEvent *>(event)->globalPos());
+            return true;
+        }
         if (event->type() == QEvent::MouseButtonRelease) {
             const auto *me = static_cast<QMouseEvent *>(event);
             const QString href = m_output->anchorAt(me->position().toPoint());

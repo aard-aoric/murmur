@@ -125,6 +125,14 @@ output_font_size=12
 ; input_font=..., input_font_size=... for the command line
 ```
 
+**View > Font...**, **Bigger Text** (Cmd/Ctrl +) and **Smaller Text** (Cmd/Ctrl -) change the output font
+while you play; the choice is kept in `run/client/window.ini` and wins over `murmur.ini`.
+
+Right click on the text: Copy, Copy as HTML (coloured text, or its HTML source in a plain editor),
+the plugins' menu items (aliases with `menu="y"`, which MUSHclient shows on Ctrl+click, e.g. the
+Aardwolf package's Copy With Colour), Select All, Find... / Find Next (searches up from the
+bottom, Cmd/Ctrl F and G), the font items and Plugins....
+
 ### Plugins
 
 **Plugins > Plugins...** lists every loaded plugin, like MUSHclient's File > Plugins:

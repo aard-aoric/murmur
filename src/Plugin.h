@@ -25,6 +25,7 @@ struct Matcher {
     bool regexp = false;
     bool ignoreCase = false;
     bool expandVariables = false;   // @name in match and send: the plugin's variable (MUSHclient)
+    bool menu = false;              // an alias listed in the output's right-click menu (MUSHclient: Ctrl+click)
     bool compile();   // builds re from match / regexp / ignoreCase; false if the pattern is bad
 };
 
