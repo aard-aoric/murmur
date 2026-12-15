@@ -5,6 +5,8 @@
 #include "Plugin.h"
 
 #include <QDateTime>
+#include <QDir>
+#include <QSettings>
 #include <QFile>
 #include <QFileInfo>
 #include <QXmlStreamReader>
@@ -162,7 +164,7 @@ void World::autoLogin()
 
 // ---------------------------------------------------------------- plugins
 
-void World::loadPlugin(const QString &pathAsGiven)
+bool World::loadPlugin(const QString &pathAsGiven)
 {
     const QString path = onDisk(pathAsGiven);   // world files list plugins in Windows' any-case names
     const QString fileName = QFileInfo(path).fileName();
@@ -173,8 +175,9 @@ void World::loadPlugin(const QString &pathAsGiven)
         if (stub->loadHeader(path) && !plugin(stub->id)) {
             m_plugins.push_back(std::move(stub));
             pluginListChanged();
+            return true;
         }
-        return;
+        return false;
     }
     auto p = std::make_unique<Plugin>(this, false);
     QString err;
@@ -183,16 +186,17 @@ void World::loadPlugin(const QString &pathAsGiven)
     m_loading = nullptr;
     if (!ok) {
         error("Plugin load failed: " + QFileInfo(path).fileName() + "\n" + err);
-        return;
+        return false;
     }
     if (plugin(p->id)) {
         error(QString("Plugin %1 (%2) is already installed").arg(p->name, p->id));
-        return;
+        return false;
     }
     Plugin *raw = p.get();
     m_plugins.push_back(std::move(p));
     raw->call("OnPluginInstall");
     pluginListChanged();
+    return true;
 }
 
 void World::shutdown()
@@ -240,7 +244,52 @@ void World::pluginListChanged()
     QTimer::singleShot(0, this, [this] {
         m_listChangePending = false;
         callAll("OnPluginListChanged", {});
+        emit pluginsChanged();
     });
+}
+
+bool World::enablePlugin(const QString &id, bool on)
+{
+    Plugin *p = plugin(id);
+    if (!p || p->isWorldScript) return false;
+    if (p->inert) return true;   // a skipped Windows-only placeholder: nothing to switch
+    if (p->enabled != on) {
+        p->enabled = on;
+        p->call(on ? "OnPluginEnable" : "OnPluginDisable");
+    }
+    return true;
+}
+
+void World::loadPluginChoices()
+{
+    const QSettings ini(appDir + "plugins.ini", QSettings::IniFormat);
+    auto get = [&ini](const QString &key) {   // trimmed: "a.xml, b.xml" by hand
+        QStringList list;
+        for (const QString &s : ini.value(key).toStringList())
+            if (!s.trimmed().isEmpty()) list << s.trimmed();
+        return list;
+    };
+    pluginsAdded = get("plugins/added");
+    pluginsRemoved = get("plugins/removed");
+    pluginsDisabled = get("plugins/disabled");
+}
+
+void World::savePluginChoices() const
+{
+    QSettings ini(appDir + "plugins.ini", QSettings::IniFormat);
+    // an empty list loses its line (QSettings would write it as @Invalid())
+    auto put = [&ini](const QString &key, const QStringList &list) {
+        if (list.isEmpty()) ini.remove(key); else ini.setValue(key, list);
+    };
+    put("plugins/added", pluginsAdded);
+    put("plugins/removed", pluginsRemoved);
+    put("plugins/disabled", pluginsDisabled);
+}
+
+QString World::pluginListName(const QString &path) const
+{
+    const QString name = QDir(pluginsDir).relativeFilePath(path);
+    return name.startsWith("../") ? QFileInfo(path).absoluteFilePath() : name;
 }
 
 void World::unloadPlugin(const QString &id)

@@ -22,6 +22,7 @@ private:
 
 class QShortcut;
 class OutputArea;
+class PluginsDialog;
 
 class MainWindow : public QMainWindow, public View {
     Q_OBJECT
@@ -66,6 +67,7 @@ private:
 
     World *m_world;
     OutputArea *m_area;
+    PluginsDialog *m_plugins = nullptr;   // the Plugins window, made on first use
     bool m_paused = false;
     struct Accel { QShortcut *shortcut; QString send; int sendTo; QString pluginId; };
     QMap<QString, Accel> m_accels;   // by MUSHclient key name

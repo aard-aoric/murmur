@@ -175,15 +175,7 @@ int L_IsPluginInstalled(lua_State *L)
 
 int L_EnablePlugin(lua_State *L)
 {
-    Plugin *p = world(L)->plugin(toStr(L, 1));
-    if (!p || p->isWorldScript) return pushCode(L, ec("eNoSuchPlugin"));
-    if (p->inert) return pushCode(L, ec("eOK"));   // a skipped Windows-only placeholder: nothing to switch
-    const bool on = LuaUtil::optBool(L, 2);
-    if (p->enabled != on) {
-        p->enabled = on;
-        p->call(on ? "OnPluginEnable" : "OnPluginDisable");
-    }
-    return pushCode(L, ec("eOK"));
+    return pushCode(L, ec(world(L)->enablePlugin(toStr(L, 1), LuaUtil::optBool(L, 2)) ? "eOK" : "eNoSuchPlugin"));
 }
 
 int L_PluginSupports(lua_State *L)

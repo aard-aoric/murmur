@@ -122,28 +122,32 @@ output_font_size=12
 
 ### Plugins
 
-Murmur has no plugins window (MUSHclient's File > Plugins) yet. Murmur only reads the world
-file, so a lasting change is a text edit, made while Murmur is closed:
+**Plugins > Plugins...** lists every loaded plugin, like MUSHclient's File > Plugins:
 
-| To | Do this | After a restart |
+| In the window | Does | After a restart |
 |---|---|---|
-| add a plugin | put its file in `run/client/worlds/plugins/` and add `<include name="File.xml" plugin="y" />` to the plugin list in `run/client/worlds/Aardwolf.mcl` | loaded |
-| stop loading a plugin | delete its `<include ... />` line from `Aardwolf.mcl` | gone |
-| keep a plugin from running | add its file name to `skip=` under `[plugins]` in `run/client/murmur.ini`: other plugins still see it installed, but nothing in it runs | skipped |
+| the **On** checkbox | turns a plugin off or on | stays off or on |
+| **Add...** | loads a plugin file | loaded again |
+| **Remove** | unloads the selected plugin | not loaded |
+| **Reload** | loads the selected plugin's file again (after editing it) | |
+| **Info** (or a double click) | shows the plugin's description | |
 
-While Murmur runs, type Lua after the script prefix `\\\` (three backslashes) in the command
-line. These calls last until Murmur quits. They take the plugin's id (the `id="..."` in its
-file), not its name:
+Murmur keeps these choices in `run/client/plugins.ini` and never changes the world file. At
+start it loads the world file's plugins, minus the ones removed, plus the ones added, then turns
+off the ones switched off. To go back to the world file's list, delete `plugins.ini`.
 
-| Command line | Does |
-|---|---|
-| `\\\LoadPlugin("File.xml")` | load a file from `worlds/plugins/` |
-| `\\\ReloadPlugin("<id>")` | close a plugin and load its file again (after editing it) |
-| `\\\EnablePlugin("<id>", false)` | turn a plugin off (`true` turns it back on) |
-| `\\\UnloadPlugin("<id>")` | unload a plugin |
+Other ways, in text files (while Murmur is closed):
 
-A plugin that asks MUSHclient to save the world file so that a load lasts (`Save("")`) only saves
-plugin state in Murmur: add the `<include ... />` line for that.
+- add or drop an `<include name="File.xml" plugin="y" />` line in the plugin list of
+  `run/client/worlds/Aardwolf.mcl`
+- add a file name to `skip=` under `[plugins]` in `run/client/murmur.ini`: other plugins still
+  see it installed, but nothing in it runs (for Windows-only plugins)
+
+From a plugin or the command line (Lua after the script prefix `\\\`, three backslashes),
+until Murmur quits: `LoadPlugin("File.xml")` loads a file; `ReloadPlugin("<id>")`,
+`EnablePlugin("<id>", false)` and `UnloadPlugin("<id>")` take the plugin's id (the `id="..."` in
+its file), not its name. A plugin that saves the world file so that a load lasts (`Save("")`)
+only saves plugin state in Murmur: use Add... for that.
 
 Not implemented yet (a plugin that calls them gets a one-time warning): `WindowFilter`,
 `WindowCreateImage`, `WindowImageOp`, `WindowTransformImage`, `WindowMergeImageAlpha`,

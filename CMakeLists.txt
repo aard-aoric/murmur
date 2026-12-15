@@ -82,7 +82,8 @@ add_executable(Murmur MACOSX_BUNDLE
     src/LuaAsync.cpp
     src/WinCompat.cpp
     src/MiniWindow.cpp src/MiniWindow.h
-    src/OutputArea.cpp src/OutputArea.h)
+    src/OutputArea.cpp src/OutputArea.h
+    src/PluginsDialog.cpp src/PluginsDialog.h)
 # ffi.C finds WinCompat's functions by name in the running program: Linux only lists an
 # executable's functions for that when they are exported (macOS always does)
 set_target_properties(Murmur PROPERTIES ENABLE_EXPORTS ON)

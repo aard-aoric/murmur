@@ -288,7 +288,8 @@ bool Plugin::loadHeader(const QString &xmlPath)
         id = a.value("id").toString();
         purpose = a.value("purpose").toString();
         language = a.value("language").toString();
-        version = a.value("version").toDouble();
+        versionText = a.value("version").toString();
+        version = versionText.toDouble();
         description = "Skipped by Murmur (Windows-only): listed so plugins that require it are satisfied; nothing in it runs.";
         enabled = true;   // checkplugin wants it enabled; with no script, triggers or timers it does nothing
         inert = true;
@@ -321,7 +322,8 @@ bool Plugin::parseXmlData(const QByteArray &data, const QString &path, QString *
             id = a.value("id").toString();
             purpose = a.value("purpose").toString();
             language = a.value("language").toString();
-            version = a.value("version").toDouble();
+            versionText = a.value("version").toString();
+            version = versionText.toDouble();
             saveState = boolAttr(a, "save_state", false);
             if (saveState) loadState();   // before <variables> and the script, as MUSHclient does
         } else if (tag == u"description") {

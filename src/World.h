@@ -74,7 +74,7 @@ public:
     QString connectText;
 
     bool loadWorldFile(const QString &path, QString *error);   // site, port, login, id
-    void loadPlugin(const QString &path);
+    bool loadPlugin(const QString &path);   // false: not loaded (error shown), or a skipped placeholder already there
     bool connectToMud();       // false if already connected or connecting (MUSHclient: eWorldOpen)
     bool offline = false;      // --offline: never connect, whoever asks (tests)
     void disconnectFromMud() { m_telnet.disconnectFromHost(); }
@@ -112,6 +112,14 @@ public:
     View *view = nullptr;
     void pluginListChanged();                  // OnPluginListChanged for all, soon (coalesced)
     void unloadPlugin(const QString &id);      // later, like reloadPlugin
+    bool enablePlugin(const QString &id, bool on);   // EnablePlugin; false = no such plugin
+    // The Plugins window's choices, in plugins.ini (Murmur writes it; the world file stays
+    // read-only): plugin files added to / removed from the world file's list (as the list names
+    // them, or relative to pluginsDir), and the ids of plugins turned off.
+    QStringList pluginsAdded, pluginsRemoved, pluginsDisabled;
+    void loadPluginChoices();
+    void savePluginChoices() const;
+    QString pluginListName(const QString &path) const;   // a plugin file as plugins.ini names it
 
     // miniwindows: shared by all plugins, by name (as in MUSHclient)
     std::map<QString, std::unique_ptr<MiniWindow>> miniWindows;
@@ -159,6 +167,7 @@ signals:
     void connectionChanged(bool connected);
     void commandText(const QString &text);   // send_to 1: put text in the command line
     void miniWindowsChanged();
+    void pluginsChanged();   // plugins came, went or were reloaded (with OnPluginListChanged)
     void titleRequested(const QString &title);   // SetTitle               // something to redraw (or lay out) in the output area
 
 private:

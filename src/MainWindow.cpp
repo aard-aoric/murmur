@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "PluginsDialog.h"
 #include "OutputArea.h"
 #include "Plugin.h"
 #include <QApplication>
@@ -103,6 +104,11 @@ MainWindow::MainWindow(World *world) : m_world(world)
     QMenu *menu = menuBar()->addMenu("Connection");
     menu->addAction("Connect", QKeySequence("Ctrl+K"), world, &World::connectToMud);
     menu->addAction("Disconnect", world, &World::disconnectFromMud);
+    menuBar()->addMenu("Plugins")->addAction("Plugins...", this, [this] {
+        if (!m_plugins) m_plugins = new PluginsDialog(m_world, this);
+        m_plugins->show();
+        m_plugins->raise();
+    });
 
     // Positions of the current MUD line follow edits made before them
     // (old lines dropped at the top when the window is full).

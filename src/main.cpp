@@ -111,8 +111,19 @@ int main(int argc, char *argv[])
     // load = world: the world file's own plugin list, in its order (as MUSHclient)
     QStringList load = ini.value("plugins/load").toStringList();
     if (load.size() == 1 && load[0].trimmed() == "world") load = world.worldPlugins;
+    // and the Plugins window's choices (plugins.ini): minus removed files, plus added ones
+    world.loadPluginChoices();
+    auto listed = [](const QStringList &list, const QString &name) {
+        return list.contains(QString(name).replace('\\', '/'), Qt::CaseInsensitive);
+    };
+    QStringList names;
     for (const QString &name : load)
-        world.loadPlugin(QDir(world.pluginsDir).absoluteFilePath(QString(name.trimmed()).replace('\\', '/')));
+        if (!listed(world.pluginsRemoved, name.trimmed())) names << QString(name.trimmed()).replace('\\', '/');
+    for (const QString &name : world.pluginsAdded)
+        if (!listed(names, name)) names << name;
+    for (const QString &name : names)
+        world.loadPlugin(QDir(world.pluginsDir).absoluteFilePath(name));
+    for (const QString &id : world.pluginsDisabled) world.enablePlugin(id, false);
     if (!args.contains("--offline"))
         world.connectToMud();
     return app.exec();

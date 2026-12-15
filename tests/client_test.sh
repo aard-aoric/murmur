@@ -87,6 +87,14 @@ session 1 --click 110,110 "$@" \
 session 2
 # a full buffer (20000 lines) scrolled back: new lines must not slide the text up (splitscreen, live 13 Dec)
 session 3 --exec '\\\for i = 1, 20100 do Simulate("fill " .. i .. "\n") end DoAfterSpecial(1, [[SetScroll(10000 * GetInfo(212), true) top0 = GetInfo(296) / GetInfo(212) for i = 1, 50 do Simulate("more " .. i .. "\n") end print("FULLSCROLL", top0 - GetInfo(296) / GetInfo(212))]], 12)'
+# the Plugins window's choices (plugins.ini): a world-list plugin removed, a file added, one turned off
+cat > "$T/added.xml" <<XML
+<?xml version="1.0" encoding="iso-8859-1"?>
+<muclient><plugin name="Added" id="bbbbbbbbbbbbbbbbbbbbbbbb" language="Lua" /></muclient>
+XML
+printf '[plugins]\nremoved=aard_GMCP_handler.xml\nadded=%s/added.xml\ndisabled=aaaaaaaaaaaaaaaaaaaaaaaa\n' "$T" > "$T/plugins.ini"
+session 4 --exec '\\\print("PLUGINLIST", IsPluginInstalled("3e7dedbe37e44942dd46d264"), IsPluginInstalled("bbbbbbbbbbbbbbbbbbbbbbbb"), GetPluginInfo("aaaaaaaaaaaaaaaaaaaaaaaa", 17))'
+rm -f "$T/plugins.ini"
 
 echo "----- session 1 window"; grep -v "^x\{100\}" "$T/client1.out"
 echo "----- session 1, fake MUD received"; cat "$T/mud1.json"
@@ -164,6 +172,7 @@ check "script wildcards escaped (\\ and \")" 'has "PROBE quote [he said \"hi\" \
 check "two sounds at once get two buffers"    'has "SOUNDS 1 1"'
 check "expand_variables: @name in match and send" 'has "PROBE expanded [Tester echo> ]" && ! has "Tester echo> {end running}"'
 check "full buffer scrolled back: text stays put" 'grep -qF "FULLSCROLL 50" "$T/client3.out"'
+check "plugins.ini: removed, added, turned off" 'grep -qF "PLUGINLIST false true false" "$T/client4.out"'
 check "file names in any case: plugin, require, io.open, sound" 'has "CASE CASEMOD true 0"'
 check "no Lua errors"                      '! grep -qi "error" "$T/client1.out" "$T/client2.out"'
 exit $fail

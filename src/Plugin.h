@@ -90,6 +90,7 @@ public:
 
     QString id, name, author, purpose, description, file, language;
     double version = 0;
+    QString versionText;       // as the file writes it (5.10, not 5.1): the Plugins window
     bool enabled = true;
     bool saveState = false;
     bool inert = false;        // a skipped (Windows-only) plugin: listed, "installed" and enabled, but empty
