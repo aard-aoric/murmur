@@ -119,6 +119,31 @@ output_font_size=12
 ; input_font=..., input_font_size=... for the command line
 ```
 
+### Plugins
+
+Murmur has no plugins window (MUSHclient's File > Plugins) yet. Murmur only reads the world
+file, so a lasting change is a text edit, made while Murmur is closed:
+
+| To | Do this | After a restart |
+|---|---|---|
+| add a plugin | put its file in `run/client/worlds/plugins/` and add `<include name="File.xml" plugin="y" />` to the plugin list in `run/client/worlds/Aardwolf.mcl` | loaded |
+| stop loading a plugin | delete its `<include ... />` line from `Aardwolf.mcl` | gone |
+| keep a plugin from running | add its file name to `skip=` under `[plugins]` in `run/client/murmur.ini`: other plugins still see it installed, but nothing in it runs | skipped |
+
+While Murmur runs, type Lua after the script prefix `\\\` (three backslashes) in the command
+line. These calls last until Murmur quits. They take the plugin's id (the `id="..."` in its
+file), not its name:
+
+| Command line | Does |
+|---|---|
+| `\\\LoadPlugin("File.xml")` | load a file from `worlds/plugins/` |
+| `\\\ReloadPlugin("<id>")` | close a plugin and load its file again (after editing it) |
+| `\\\EnablePlugin("<id>", false)` | turn a plugin off (`true` turns it back on) |
+| `\\\UnloadPlugin("<id>")` | unload a plugin |
+
+A plugin that asks MUSHclient to save the world file so that a load lasts (`Save("")`) only saves
+plugin state in Murmur: add the `<include ... />` line for that.
+
 Not implemented yet (a plugin that calls them gets a one-time warning): `WindowFilter`,
 `WindowCreateImage`, `WindowImageOp`, `WindowTransformImage`, `WindowMergeImageAlpha`,
 `WindowGetImageAlpha`. Only Lua plugins run (no VBScript, no Windows DLLs).
