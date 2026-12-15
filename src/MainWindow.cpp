@@ -407,6 +407,7 @@ bool MainWindow::doCommand(const QString &name)
 
 // MUSHclient key names ("Ctrl+D", "alt + 1", "Numpad8", "PageUp") as Qt shortcuts. Ctrl means
 // the Control key (not Command), so Windows key habits and macOS menu shortcuts do not clash.
+// Qt calls the macOS Control key Meta (its Control there is Command); elsewhere Meta is the Super/Windows key.
 static QKeySequence keyFromName(const QString &name)
 {
     QStringList parts = name.toLower().remove(' ').split('+', Qt::SkipEmptyParts);
@@ -414,7 +415,11 @@ static QKeySequence keyFromName(const QString &name)
     const QString key = parts.takeLast();
     int mods = 0;
     for (const QString &m : parts) {
-        if (m == "ctrl" || m == "control") mods |= Qt::MetaModifier;   // the Control key on macOS
+#ifdef Q_OS_MACOS
+        if (m == "ctrl" || m == "control") mods |= Qt::MetaModifier;      // the Control key on macOS
+#else
+        if (m == "ctrl" || m == "control") mods |= Qt::ControlModifier;   // Linux: Meta was Super, so Ctrl+D needed Super+D
+#endif
         else if (m == "alt") mods |= Qt::AltModifier;
         else if (m == "shift") mods |= Qt::ShiftModifier;
     }
