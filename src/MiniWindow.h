@@ -2,7 +2,9 @@
 // Port of MUSHclient's CMiniWindow (miniwindow.cpp); colours are BGR integers as there.
 #pragma once
 #include <QDateTime>
+#include <QBrush>
 #include <QFont>
+#include <QPen>
 #include <QImage>
 #include <QRect>
 #include <QString>
@@ -28,6 +30,10 @@ public:
     const char *rectOp(int action, int left, int top, int right, int bottom, long colour1, long colour2);
     const char *circleOp(int action, int left, int top, int right, int bottom, long penColour, long penStyle,
                          int penWidth, long brushColour, long brushStyle, int e1, int e2, int e3, int e4);
+    const char *imageOp(int action, int left, int top, int right, int bottom, long penColour, long penStyle, int penWidth,
+                        const QString &imageId, int ellipseWidth, int ellipseHeight);
+    const char *shape(int action, int left, int top, int right, int bottom, const QPen &pen, const QBrush &brush,
+                      const QColor &background, int e1, int e2, int e3, int e4);   // circleOp and imageOp draw with it
     const char *line(int x1, int y1, int x2, int y2, long penColour, long penStyle, int penWidth);
     const char *arc(int left, int top, int right, int bottom, int x1, int y1, int x2, int y2,
                     long penColour, long penStyle, int penWidth);

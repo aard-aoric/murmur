@@ -378,7 +378,15 @@ int L_WindowMergeImageAlpha(lua_State *L) { return notYet(L, "WindowMergeImageAl
 int L_WindowGetImageAlpha(lua_State *L) { return notYet(L, "WindowGetImageAlpha"); }
 int L_WindowTransformImage(lua_State *L) { return notYet(L, "WindowTransformImage"); }
 int L_WindowCreateImage(lua_State *L) { return notYet(L, "WindowCreateImage"); }
-int L_WindowImageOp(lua_State *L) { return notYet(L, "WindowImageOp"); }
+// WindowImageOp(win, action, l, t, r, b, pen colour, pen style, pen width, brush colour (unused: colour images), image id, ew, eh)
+int L_WindowImageOp(lua_State *L)
+{
+    MiniWindow *w = findWindow(L);
+    if (!w) return noWindow(L);
+    return result(L, w->imageOp(int(optLong(L, 2)), int(optLong(L, 3)), int(optLong(L, 4)), int(optLong(L, 5)),
+                                int(optLong(L, 6)), optLong(L, 7), optLong(L, 8), int(optLong(L, 9)), toStr(L, 11),
+                                int(optLong(L, 12)), int(optLong(L, 13))));
+}
 
 // ------------------------------------------------------------- hotspots
 
@@ -614,6 +622,7 @@ int L_GetNormalColour(lua_State *L) { lua_pushnumber(L, toBgr(AnsiParser::palett
 int L_GetBoldColour(lua_State *L) { lua_pushnumber(L, toBgr(AnsiParser::paletteColour(qBound(1, int(optLong(L, 1)), 8) + 7))); return 1; }
 
 int L_WorldName(lua_State *L) { pushStr(L, world(L)->worldName); return 1; }
+int L_GetWorldID(lua_State *L) { pushStr(L, world(L)->worldId); return 1; }   // the Aardwolf package r2382's mapper needs it
 int L_Trim(lua_State *L) { pushBytes(L, toBytes(L, 1).trimmed()); return 1; }
 int L_Save(lua_State *L) { world(L)->saveAllState(); return pushCode(L, ec("eOK")); }   // world file stays MUSHclient's
 int L_ReloadPlugin(lua_State *L)
@@ -878,7 +887,7 @@ const luaL_Reg kWindowLib[] = {
     {"GetClipboard", L_GetClipboard}, {"GetUniqueNumber", L_GetUniqueNumber},
     {"MakeRegularExpression", L_MakeRegularExpression}, {"LoadPlugin", L_LoadPlugin}, {"AnsiNote", L_AnsiNote},
     {"ANSI", L_ANSI}, {"GetNormalColour", L_GetNormalColour}, {"GetBoldColour", L_GetBoldColour},
-    {"WorldName", L_WorldName}, {"Trim", L_Trim}, {"Save", L_Save}, {"ReloadPlugin", L_ReloadPlugin},
+    {"WorldName", L_WorldName}, {"GetWorldID", L_GetWorldID}, {"Trim", L_Trim}, {"Save", L_Save}, {"ReloadPlugin", L_ReloadPlugin},
     {"SetCommand", L_SetCommand}, {"PickColour", L_PickColour}, {"GetSystemMetrics", L_GetSystemMetrics},
     {"NoteStyle", L_NoteStyle}, {"WindowLoadImageMemory", L_WindowLoadImageMemory},
     {"GetLinesInBufferCount", L_GetLinesInBufferCount}, {"GetLineCount", L_GetLineCount}, {"GetLineInfo", L_GetLineInfo},

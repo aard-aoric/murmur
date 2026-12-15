@@ -152,11 +152,31 @@ const char *MiniWindow::circleOp(int action, int l, int t, int r, int b, long pe
     QBrush brush;
     if (!makePen(penColour, penStyle, penWidth, &pen)) return "ePenStyleNotValid";
     if (!makeBrush(brushColour, penColour, brushStyle, &brush)) return "eBrushStyleNotValid";
+    QColor background;   // hatches/patterns: background behind the lines
+    if (brushStyle >= 2 && brushColour != -1) background = fromBgr(brushStyle <= 7 ? brushColour : penColour);
+    return shape(action, l, t, r, b, pen, brush, background, e1, e2, e3, e4);
+}
+
+// WindowImageOp: an ellipse, rectangle or rounded rectangle filled with an installed image, tiled (a GDI pattern brush)
+const char *MiniWindow::imageOp(int action, int l, int t, int r, int b, long penColour, long penStyle, int penWidth,
+                                const QString &imageId, int e1, int e2)
+{
+    const auto it = images.find(imageId);
+    if (it == images.end()) return "eImageNotInstalled";
+    QPen pen;
+    if (!makePen(penColour, penStyle, penWidth, &pen)) return "ePenStyleNotValid";
+    if (action < 1 || action > 3) return "eUnknownOption";
+    return shape(action, l, t, r, b, pen, QBrush(it->second), QColor(), e1, e2, 0, 0);
+}
+
+// circleOp's shapes (1 ellipse, 2 rectangle, 3 round rectangle, 4 chord, 5 pie) with a ready pen and brush
+const char *MiniWindow::shape(int action, int l, int t, int r, int b, const QPen &pen, const QBrush &brush,
+                              const QColor &background, int e1, int e2, int e3, int e4)
+{
     r = fixRight(r);
     b = fixBottom(b);
     Painter p(&image);
-    if (brushStyle >= 2 && brushColour != -1)   // hatches/patterns: background behind the lines
-        p.setBackgroundMode(Qt::OpaqueMode), p.setBackground(fromBgr(brushStyle <= 7 ? brushColour : penColour));
+    if (background.isValid()) p.setBackgroundMode(Qt::OpaqueMode), p.setBackground(background);
     p.setPen(pen);
     p.setBrush(brush);
     const QRect box = outline(l, t, r, b);

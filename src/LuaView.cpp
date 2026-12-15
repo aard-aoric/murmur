@@ -50,6 +50,13 @@ int accelerator(lua_State *L, int sendTo)
 }
 int L_Accelerator(lua_State *L) { return accelerator(L, 10); }
 int L_AcceleratorTo(lua_State *L) { return accelerator(L, int(optLong(L, 3, 10))); }
+// RestoreAccelerator(key): gives a key back to the client (MUSHclient: its built-in binding). Murmur's built-in keys
+// are handled by its widgets, so this only drops the plugins' accelerator (r2382's splitscreen, PageUp / PageDown).
+int L_RestoreAccelerator(lua_State *L)
+{
+    if (view(L)) view(L)->setAccelerator(toStr(L, 1), QString(), 10, QString());
+    return pushCode(L, ec("eOK"));
+}
 int L_AcceleratorList(lua_State *L)
 {
     const QStringList list = view(L) ? view(L)->accelerators() : QStringList();
@@ -263,7 +270,7 @@ const luaL_Reg kViewLib[] = {
     {"GetCommandCursorPosition", L_GetCommandCursorPosition}, {"SetCommandWindowHeight", L_SetCommandWindowHeight},
     {"GetCommandWindowDesiredHeight", L_GetCommandWindowDesiredHeight},
     {"SetCommandWindowAutoResizeSuppressed", L_okOnly}, {"SetCommandWindowWidth", L_okOnly},
-    {"DoCommand", L_DoCommand}, {"Accelerator", L_Accelerator}, {"AcceleratorTo", L_AcceleratorTo},
+    {"DoCommand", L_DoCommand}, {"Accelerator", L_Accelerator}, {"AcceleratorTo", L_AcceleratorTo}, {"RestoreAccelerator", L_RestoreAccelerator},
     {"AcceleratorList", L_AcceleratorList}, {"SetStatus", L_SetStatus},
     {"GetSelectionStartLine", L_GetSelectionStartLine}, {"GetSelectionEndLine", L_GetSelectionEndLine},
     {"GetSelectionStartColumn", L_GetSelectionStartColumn}, {"GetSelectionEndColumn", L_GetSelectionEndColumn},

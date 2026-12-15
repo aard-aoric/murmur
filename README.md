@@ -75,7 +75,9 @@ anything you already have.
 2. **Download the Aardwolf MUSHclient package**: from
    [github.com/fiendish/aardwolfclientpackage/releases/latest](https://github.com/fiendish/aardwolfclientpackage/releases/latest),
    get the file ending in **`_no_install.zip`** (for example `Aardwolf_MUSHclient_r2382_no_install.zip`),
-   not the `.exe`. Leave it zipped. Murmur was tested with r2382.
+   not the `.exe`. Leave it zipped. Murmur was tested with r2382. Its new synthetic input bar
+   (a multi-line command box) is not supported yet: the layout plugin says so at start and you
+   keep the normal input line.
 
 ## Quick start
 

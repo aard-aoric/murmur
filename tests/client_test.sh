@@ -140,6 +140,9 @@ check "state saved, back next session"     'grep -qF "PROBE count=2 imported=yes
 check "sqlite3 (lsqlite3) works"          'has "SQLITE 42"'
 check "miniwindow: text drawn"             'has "PROBE text width ok true"'
 check "miniwindow: pixel colour"           'has "PROBE pixel blue true"'
+check "WindowImageOp fills with an image (r2382 mapper)" 'has "PROBE imageop red true"'
+check "GetWorldID (r2382 mapper)"          'has "PROBE worldid $WORLD_ID"'
+check "RestoreAccelerator drops the key (r2382 splitscreen)" 'has "PROBE restore 0 true"'
 check "miniwindow: click -> down, up"      'has "PROBE hotspot down hs" && has "PROBE hotspot up hs left=true"'
 if [ -n "$TWX" ]; then
   check "TextWindowX window via PPI"         'has "TWX true true"'
