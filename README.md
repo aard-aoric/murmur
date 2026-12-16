@@ -155,6 +155,11 @@ Murmur keeps these choices in `run/client/plugins.ini` and never changes the wor
 start it loads the world file's plugins, minus the ones removed, plus the ones added, then turns
 off the ones switched off. To go back to the world file's list, delete `plugins.ini`.
 
+**Plugins > Save Plugin State** saves every plugin's state now (their saved variables), like
+saving in MUSHclient. Murmur also saves it when it quits, including on `SIGTERM` or `SIGINT`
+(`docker stop`, `kill`, Ctrl+C in a terminal); only a client that is killed outright or crashes
+loses what plugins changed since their last save.
+
 Other ways, in text files (while Murmur is closed):
 
 - add or drop an `<include name="File.xml" plugin="y" />` line in the plugin list of
