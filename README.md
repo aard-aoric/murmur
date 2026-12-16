@@ -58,7 +58,7 @@ anything you already have.
    |---|---|
    | Debian, Ubuntu | `sudo apt install git` |
    | Fedora | `sudo dnf install git` |
-   | Arch, Manjaro | `sudo pacman -S git` |
+   | Arch, Manjaro, EndeavourOS | `sudo pacman -S git` |
 
    Your account needs `sudo` rights: the quick-start scripts install packages with it.
 
@@ -88,7 +88,7 @@ anything you already have.
    | macOS | `quick-start/macos.sh` |
    | Debian, Ubuntu | `quick-start/debian-ubuntu.sh` |
    | Fedora (untested) | `quick-start/fedora.sh` |
-   | Arch, Manjaro (untested) | `quick-start/arch.sh` |
+   | Arch, Manjaro, EndeavourOS (untested) | `quick-start/arch.sh` |
    | anything else | install Qt 6 (Widgets, Network, Multimedia), CMake, Ninja, SQLite 3, zlib, rsync, unzip, then `quick-start/build.sh` |
 
 2. **Import the package** you downloaded:
