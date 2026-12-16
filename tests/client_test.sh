@@ -52,7 +52,14 @@ import_state=$T/import
 load=aard_GMCP_handler.xml, ${TWX:+TextWindowX.xml, }$PWD/tests/plugins/Test_Probe.XML
 skip=Automatic_Backup.xml, plugin_list.xml, plugin_summary.xml, aard_package_update_checker.xml
 INI
-  (cd "$T" && QT_QPA_PLATFORM=offscreen MURMUR_STDOUT=1 MURMUR_MUTE=1 MURMUR_MENU_LOG=1 "$APP" --size 1100x750 --quit-after 5 "$@" > "$T/client$1.out" 2>&1)
+  if [ -n "$STOP_SIGNAL" ]; then   # stopped by SIGTERM (docker stop) after 4 s instead of quitting by itself
+    (cd "$T" && QT_QPA_PLATFORM=offscreen MURMUR_STDOUT=1 MURMUR_MUTE=1 MURMUR_MENU_LOG=1 "$APP" --size 1100x750 --quit-after 30 "$@" > "$T/client$1.out" 2>&1) &
+    sleep 4
+    pkill -TERM -f "$APP --size 1100x750 --quit-after 30"
+    wait $!
+  else
+    (cd "$T" && QT_QPA_PLATFORM=offscreen MURMUR_STDOUT=1 MURMUR_MUTE=1 MURMUR_MENU_LOG=1 "$APP" --size 1100x750 --quit-after 5 "$@" > "$T/client$1.out" 2>&1)
+  fi
   wait $MUD
   tail -1 "$T/mud$1.out" > "$T/mud$1.json"
 }
@@ -102,6 +109,9 @@ session 4 --exec '\\\print("PLUGINLIST", IsPluginInstalled("3e7dedbe37e44942dd46
 rm -f "$T/plugins.ini"
 SAVED_PORT=1 session 5
 rm -f "$T/window.ini"
+# SIGTERM (docker stop) quits like closing the window: the state of session 6 is there in session 7
+STOP_SIGNAL=1 session 6
+session 7
 
 echo "----- session 1 window"; grep -v "^x\{100\}" "$T/client1.out"
 echo "----- session 1, fake MUD received"; cat "$T/mud1.json"
@@ -142,6 +152,7 @@ check "Hyperlink text shown"               'has "[click me]"'
 check "state imported from MUSHclient"     'has "PROBE count=1 imported=yes"'
 check "SetVariable ignores extra arguments" '! grep -q "table: 0x" "$T"/client/state/*aaaaaaaaaaaaaaaaaaaaaaaa* 2>/dev/null && ! grep -q "table: 0x" "$T"/state/*aaaaaaaaaaaaaaaaaaaaaaaa*'
 check "state saved, back next session"     'grep -qF "PROBE count=2 imported=yes" "$T/client2.out"'
+check "SIGTERM saves state like a quit"   'c6=$(grep -o "PROBE count=[0-9]*" "$T/client6.out" | cut -d= -f2); c7=$(grep -o "PROBE count=[0-9]*" "$T/client7.out" | cut -d= -f2); [ -n "$c6" ] && [ "$c7" = $((c6 + 1)) ]'
 check "Connection Settings port beats the world file" 'grep -qF "Connected to 127.0.0.1" "$T/client5.out" && ! grep -qF "Connection failed" "$T/client5.out"'
 check "sqlite3 (lsqlite3) works"          'has "SQLITE 42"'
 check "miniwindow: text drawn"             'has "PROBE text width ok true"'

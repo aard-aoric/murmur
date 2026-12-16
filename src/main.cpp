@@ -11,13 +11,40 @@
 #include <QFileInfo>
 #include <QSettings>
 #include <QTimer>
+#include <QSocketNotifier>
+#include <csignal>
 #include <cstdio>
+#include <sys/socket.h>
+#include <unistd.h>
 
 static QString withSlash(QString dir) { return dir.isEmpty() || dir.endsWith('/') ? dir : dir + '/'; }
+
+// SIGTERM / SIGINT (docker stop, kill, Ctrl+C in a terminal) quit as the window's close does, so plugin
+// state is saved. The handler only writes a byte; the quit runs in the event loop (a signal handler may not).
+static int signalPipe[2];
+static void onStopSignal(int) { const char c = 1; (void)::write(signalPipe[0], &c, 1); }
+
+static void quitOnStopSignals(QApplication &app)
+{
+    if (::socketpair(AF_UNIX, SOCK_STREAM, 0, signalPipe) != 0) return;
+    auto *notifier = new QSocketNotifier(signalPipe[1], QSocketNotifier::Read, &app);
+    QObject::connect(notifier, &QSocketNotifier::activated, &app, [] {
+        char c;
+        (void)::read(signalPipe[1], &c, 1);
+        QApplication::quit();
+    });
+    struct sigaction sa = {};
+    sa.sa_handler = onStopSignal;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = SA_RESTART;
+    sigaction(SIGTERM, &sa, nullptr);
+    sigaction(SIGINT, &sa, nullptr);
+}
 
 int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
+    quitOnStopSignals(app);
 
     World world;
     world.appDir = QDir::currentPath() + "/";

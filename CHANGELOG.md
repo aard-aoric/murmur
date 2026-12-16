@@ -4,6 +4,8 @@ What changed in Murmur, newest first.
 
 ## 2026-12-16
 
+- **SIGTERM / SIGINT** (`docker stop`, `kill`, Ctrl+C in a terminal) now quit Murmur the normal way, so
+  plugin state is saved. Before, those signals ended it at once and unsaved changes were lost.
 - **Plugins > Save Plugin State**: saves every plugin's state now, as MUSHclient's save does.
   Quitting saves it too; a client that is killed (a stopped container, a crash) does not.
 - **Connection > Connection Settings...**: set the host and port in the client, for when the world
