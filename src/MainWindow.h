@@ -68,6 +68,7 @@ private:
     void showOutputMenu(const QPoint &globalPos);
     void find(bool again);
     void setOutputFont(const QString &family, int points);   // applies it and remembers it (window.ini)
+    void editConnection();                       // Connection Settings: host and port, kept in window.ini
 
     World *m_world;
     OutputArea *m_area;

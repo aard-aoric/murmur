@@ -130,6 +130,10 @@ output_font_size=12
 **View > Font...**, **Bigger Text** (Cmd/Ctrl +) and **Smaller Text** (Cmd/Ctrl -) change the output font
 while you play; the choice is kept in `run/client/window.ini` and wins over `murmur.ini`.
 
+**Connection > Connection Settings...** sets the host and port (Aardwolf: `aardmud.org`, port 23,
+4000 or 4010), for example when port 23 is blocked where you are. The choice is kept in
+`run/client/window.ini` and wins over the world file and `murmur.ini` (`[world] host=`, `port=`).
+
 Right click on the text: Copy, Copy as HTML (coloured text, or its HTML source in a plain editor),
 the plugins' menu items (aliases with `menu="y"`, which MUSHclient shows on Ctrl+click, e.g. the
 Aardwolf package's Copy With Colour), Select All, Find... / Find Next (searches up from the

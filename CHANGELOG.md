@@ -1,0 +1,18 @@
+# Changelog
+
+What changed in Murmur, newest first.
+
+## 2026-12-16
+
+- **Connection > Connection Settings...**: set the host and port in the client, for when the world
+  file's port is blocked (reported on the forum: port 23 on EndeavourOS). Kept in `window.ini`;
+  wins over the world file and `murmur.ini`.
+- Plugin Ctrl+ keys work on Linux and Windows.
+- Aardwolf package r2382 support: `GetWorldID`, `RestoreAccelerator`, `WindowImageOp`.
+
+## 2026-12-15
+
+- Right-click menu on the output, plus Edit and View menus.
+- Plugins window: turn plugins on and off, add, remove, reload, and read their info. Choices are
+  kept in `plugins.ini`.
+- First public release: a native macOS and Linux client for the Aardwolf MUSHclient package.

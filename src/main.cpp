@@ -37,6 +37,10 @@ int main(int argc, char *argv[])
     }
     world.host = ini.value("world/host", world.host.isEmpty() ? "aardmud.org" : world.host).toString();
     world.port = quint16(ini.value("world/port", world.port ? world.port : 4010).toUInt());
+    // Connection > Connection Settings... (window.ini [world]) wins over both, like View > Font
+    const QSettings picked(world.appDir + "window.ini", QSettings::IniFormat);
+    world.host = picked.value("world/host", world.host).toString();
+    world.port = quint16(picked.value("world/port", world.port).toUInt());
     if (world.worldId.isEmpty()) world.worldId = ini.value("world/id", "murmur").toString();
     world.pluginsDir = withSlash(inClient(ini.value("paths/plugins", "worlds/plugins").toString()));
     world.stateDir = world.appDir + "state/";

@@ -14,6 +14,10 @@
 
 #include <QContextMenuEvent>
 #include <QDesktopServices>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QLabel>
+#include <QSpinBox>
 #include <QMenu>
 #include <QFontDialog>
 #include <QInputDialog>
@@ -112,6 +116,8 @@ MainWindow::MainWindow(World *world) : m_world(world)
     QMenu *menu = menuBar()->addMenu("Connection");
     menu->addAction("Connect", QKeySequence("Ctrl+K"), world, &World::connectToMud);
     menu->addAction("Disconnect", world, &World::disconnectFromMud);
+    menu->addSeparator();
+    menu->addAction("Connection Settings...", this, &MainWindow::editConnection);
     makeActions();
     menuBar()->addMenu("Edit")->addActions({m_copy, m_copyHtml, m_selectAll, m_find, m_findNext});
     menuBar()->addMenu("View")->addActions({m_font, m_bigger, m_smaller});
@@ -280,6 +286,37 @@ void MainWindow::setOutputFont(const QString &family, int points)
     picked.sync();
     m_output->setFont(clientFont(m_world, "output"));   // also tells plugins (GetAlphaOption("output_font_name"))
     statusBar()->showMessage(QString("Output font: %1 %2").arg(m_output->font().family()).arg(points), 3000);
+}
+
+// Host and port, saved in window.ini [world] (wins over murmur.ini and the world file); connects at once
+// when not connected, else the next Connect uses them.
+void MainWindow::editConnection()
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle("Connection Settings");
+    auto *host = new QLineEdit(m_world->host);
+    auto *port = new QSpinBox;
+    port->setRange(1, 65535);
+    port->setValue(m_world->port);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    auto *form = new QFormLayout(&dialog);
+    form->addRow("Host:", host);
+    form->addRow("Port:", port);
+    form->addRow(new QLabel("Aardwolf: aardmud.org, port 23, 4000 or 4010 (all the same)."));
+    form->addRow(buttons);
+    if (dialog.exec() != QDialog::Accepted || host->text().trimmed().isEmpty()) return;
+
+    m_world->host = host->text().trimmed();
+    m_world->port = quint16(port->value());
+    QSettings picked(m_world->appDir + "window.ini", QSettings::IniFormat);
+    picked.setValue("world/host", m_world->host);
+    picked.setValue("world/port", m_world->port);
+    picked.sync();
+    if (!m_world->connectToMud())
+        statusBar()->showMessage(QString("Saved %1:%2. Disconnect and Connect to use it.")
+                                     .arg(m_world->host).arg(m_world->port), 5000);
 }
 
 // Text goes at the very end; the view follows it unless the user scrolled up.

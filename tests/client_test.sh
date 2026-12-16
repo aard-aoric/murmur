@@ -33,10 +33,13 @@ session() {   # $1 = session number
   MUD=$!
   while [ ! -s "$T/mud$1.out" ]; do sleep 0.1; done
   PORT=$(head -1 "$T/mud$1.out")
+  WPORT=$PORT
+  # SAVED_PORT=1: the world file names a dead port, window.ini (Connection Settings) the real one
+  if [ -n "$SAVED_PORT" ]; then WPORT=1; printf '[world]\nhost=127.0.0.1\nport=%s\n' "$PORT" > "$T/window.ini"; fi
   # password "s3cret;x" (with a ';') stored base64 like MUSHclient does
   cat > "$T/test.mcl" <<XML
 <?xml version="1.0" encoding="iso-8859-1"?>
-<muclient><world id="$WORLD_ID" name="Test" site="127.0.0.1" port="$PORT" player="tester"
+<muclient><world id="$WORLD_ID" name="Test" site="127.0.0.1" port="$WPORT" player="tester"
   password="czNjcmV0O3g=" password_base64="y" connect_method="2" /></muclient>
 XML
   cat > "$T/murmur.ini" <<INI
@@ -97,6 +100,8 @@ XML
 printf '[plugins]\nremoved=aard_GMCP_handler.xml\nadded=%s/added.xml\ndisabled=aaaaaaaaaaaaaaaaaaaaaaaa\n' "$T" > "$T/plugins.ini"
 session 4 --exec '\\\print("PLUGINLIST", IsPluginInstalled("3e7dedbe37e44942dd46d264"), IsPluginInstalled("bbbbbbbbbbbbbbbbbbbbbbbb"), GetPluginInfo("aaaaaaaaaaaaaaaaaaaaaaaa", 17))'
 rm -f "$T/plugins.ini"
+SAVED_PORT=1 session 5
+rm -f "$T/window.ini"
 
 echo "----- session 1 window"; grep -v "^x\{100\}" "$T/client1.out"
 echo "----- session 1, fake MUD received"; cat "$T/mud1.json"
@@ -137,6 +142,7 @@ check "Hyperlink text shown"               'has "[click me]"'
 check "state imported from MUSHclient"     'has "PROBE count=1 imported=yes"'
 check "SetVariable ignores extra arguments" '! grep -q "table: 0x" "$T"/client/state/*aaaaaaaaaaaaaaaaaaaaaaaa* 2>/dev/null && ! grep -q "table: 0x" "$T"/state/*aaaaaaaaaaaaaaaaaaaaaaaa*'
 check "state saved, back next session"     'grep -qF "PROBE count=2 imported=yes" "$T/client2.out"'
+check "Connection Settings port beats the world file" 'grep -qF "Connected to 127.0.0.1" "$T/client5.out" && ! grep -qF "Connection failed" "$T/client5.out"'
 check "sqlite3 (lsqlite3) works"          'has "SQLITE 42"'
 check "miniwindow: text drawn"             'has "PROBE text width ok true"'
 check "miniwindow: pixel colour"           'has "PROBE pixel blue true"'
