@@ -121,7 +121,7 @@ MainWindow::MainWindow(World *world) : m_world(world)
     makeActions();
     menuBar()->addMenu("Edit")->addActions({m_copy, m_copyHtml, m_selectAll, m_find, m_findNext});
     menuBar()->addMenu("View")->addActions({m_font, m_bigger, m_smaller});
-    menuBar()->addMenu("Plugins")->addAction(m_pluginsAct);
+    menuBar()->addMenu("Plugins")->addActions({m_pluginsAct, m_saveStateAct});
 
     // Positions of the current MUD line follow edits made before them
     // (old lines dropped at the top when the window is full).
@@ -219,6 +219,11 @@ void MainWindow::makeActions()
         if (!m_plugins) m_plugins = new PluginsDialog(m_world, this);
         m_plugins->show();
         m_plugins->raise();
+    });
+    // as MUSHclient's save: every plugin's state now (quitting does it too; a killed client does not)
+    m_saveStateAct = act("Save Plugin State", QKeySequence(), [this] {
+        m_world->saveAllState();
+        statusBar()->showMessage("Plugin state saved.", 3000);
     });
 }
 

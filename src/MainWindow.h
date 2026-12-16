@@ -74,7 +74,7 @@ private:
     OutputArea *m_area;
     PluginsDialog *m_plugins = nullptr;   // the Plugins window, made on first use
     bool m_paused = false;
-    QAction *m_copy, *m_copyHtml, *m_selectAll, *m_find, *m_findNext, *m_font, *m_bigger, *m_smaller, *m_pluginsAct;
+    QAction *m_copy, *m_copyHtml, *m_selectAll, *m_find, *m_findNext, *m_font, *m_bigger, *m_smaller, *m_pluginsAct, *m_saveStateAct;
     QString m_findText;
     struct Accel { QShortcut *shortcut; QString send; int sendTo; QString pluginId; };
     QMap<QString, Accel> m_accels;   // by MUSHclient key name

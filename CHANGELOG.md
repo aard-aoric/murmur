@@ -4,6 +4,8 @@ What changed in Murmur, newest first.
 
 ## 2026-12-16
 
+- **Plugins > Save Plugin State**: saves every plugin's state now, as MUSHclient's save does.
+  Quitting saves it too; a client that is killed (a stopped container, a crash) does not.
 - **Connection > Connection Settings...**: set the host and port in the client, for when the world
   file's port is blocked (reported on the forum: port 23 on EndeavourOS). Kept in `window.ini`;
   wins over the world file and `murmur.ini`.
