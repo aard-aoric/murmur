@@ -2,6 +2,12 @@
 
 What changed in Murmur, newest first.
 
+## 2026-12-17
+
+- **`quick-start/shortcut.sh`**: makes a Desktop shortcut that starts `./run.sh` without a terminal.
+  macOS: `~/Desktop/Murmur.app`, which says so instead of starting a second copy. Linux (untested): a
+  menu entry and a Desktop icon. Run it again after moving the `murmur` folder.
+
 ## 2026-12-16
 
 - **SIGTERM / SIGINT** (`docker stop`, `kill`, Ctrl+C in a terminal) now quit Murmur the normal way, so
