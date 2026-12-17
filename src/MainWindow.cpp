@@ -26,6 +26,7 @@
 #include <QKeyEvent>
 #include <QMenuBar>
 #include <QScrollBar>
+#include <QProxyStyle>
 #include <QTextBlock>
 #include <QToolTip>
 #include <QUrl>
@@ -102,7 +103,10 @@ MainWindow::MainWindow(World *world) : m_world(world)
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     layout->addWidget(area, 1);
-    layout->addWidget(m_input);
+    // murmur.ini [display] input_position=top: the command line above the output, for a touch
+    // screen whose keyboard covers the bottom; miniwindows are inside the output area, so they do not move
+    const bool inputOnTop = QSettings(world->appDir + "murmur.ini", QSettings::IniFormat).value("display/input_position").toString() == "top";
+    layout->insertWidget(inputOnTop ? 0 : 1, m_input);
     setCentralWidget(central);
     // Plugin windows keep the positions they had in MUSHclient's (large) window, so Murmur starts
     // as large as the screen; afterwards it reopens at the size and place it was left (window.ini; murmur.ini is never rewritten).
@@ -175,7 +179,34 @@ MainWindow::MainWindow(World *world) : m_world(world)
         if (!m_world->isConnected() && !command.startsWith("\\\\\\")) m_world->warn("Not connected (Connection > Connect, or Cmd+K)");
         m_world->execute(command);
     });
+    phoneSettings();
     m_input->setFocus();
+}
+
+// A scroll bar this many pixels wide (scrollbar_width): the style's own width, only for the bar it is set on.
+class WideBarStyle : public QProxyStyle {
+public:
+    explicit WideBarStyle(int width) : m_width(width) {}
+    int pixelMetric(PixelMetric m, const QStyleOption *o = nullptr, const QWidget *w = nullptr) const override
+    {
+        return m == PM_ScrollBarExtent ? m_width : QProxyStyle::pixelMetric(m, o, w);
+    }
+private:
+    int m_width;
+};
+
+// For a phone (Murmur over VNC, a touch screen), murmur.ini [display]:
+//   scrollbar_width=N   the output's scroll bar N pixels wide, easier to grab with a finger
+//   (input_position=top is read where the window is laid out)
+void MainWindow::phoneSettings()
+{
+    const QSettings ini(m_world->appDir + "murmur.ini", QSettings::IniFormat);
+    const int barWidth = ini.value("display/scrollbar_width").toInt();
+    if (barWidth > 0) {
+        auto *style = new WideBarStyle(qBound(8, barWidth, 60));
+        style->setParent(m_output->verticalScrollBar());   // goes with the bar
+        m_output->verticalScrollBar()->setStyle(style);
+    }
 }
 
 int MainWindow::endPosition() const { return m_output->document()->characterCount() - 1; }

@@ -2,6 +2,13 @@
 
 What changed in Murmur, newest first.
 
+## 2026-12-18
+
+- **`input_position=top`** (`murmur.ini` `[display]`): the input bar above the output instead of below it,
+  for a touch screen whose keyboard covers the bottom.
+- **`scrollbar_width=N`** (`murmur.ini` `[display]`): the output's scroll bar N pixels wide, easier to grab
+  with a finger.
+
 ## 2026-12-17
 
 - **`quick-start/shortcut.sh`**: makes a Desktop shortcut that starts `./run.sh` without a terminal.

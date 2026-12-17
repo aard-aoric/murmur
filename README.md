@@ -136,6 +136,15 @@ output_font_size=12
 ; input_font=..., input_font_size=... for the command line
 ```
 
+On a touch screen (for example Murmur over VNC on a phone), two more `[display]` settings help:
+
+```ini
+; the input bar above the output (a screen keyboard covers the bottom)
+input_position=top
+; the output's scroll bar this many pixels wide, easier to grab with a finger
+scrollbar_width=28
+```
+
 **View > Font...**, **Bigger Text** (Cmd/Ctrl +) and **Smaller Text** (Cmd/Ctrl -) change the output font
 while you play; the choice is kept in `run/client/window.ini` and wins over `murmur.ini`.
 
