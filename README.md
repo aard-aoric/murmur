@@ -106,43 +106,13 @@ anything you already have.
 
 **Updating Murmur:** `git pull`, then `./run.sh` (it rebuilds what changed).
 
-**Desktop shortcut** (optional): run this from the `murmur` folder, after step 2. It makes a
-**Murmur** icon on your Desktop that starts `./run.sh` without a terminal, the same way.
+**Desktop shortcut** (optional, after step 2): `quick-start/shortcut.sh` puts a **Murmur** icon on
+your Desktop that starts `./run.sh` without a terminal. Run it again if you move the `murmur` folder.
 
-macOS: a small app that refuses to start a second copy (two copies would write the same settings
-files); `run/last-launch.log` has the output if it does not start.
-
-```sh
-osacompile -o ~/Desktop/Murmur.app -e "
-set isRunning to do shell script \"pgrep -f '[M]urmur.app/Contents/MacOS/Murmur' >/dev/null && echo yes || echo no\"
-if isRunning is \"yes\" then
-	display dialog \"Murmur is already running.\" buttons {\"OK\"} default button \"OK\" with title \"Murmur\"
-	return
-end if
-do shell script \"export PATH=/opt/homebrew/bin:\$PATH; cd '$PWD' && (nohup ./run.sh > run/last-launch.log 2>&1 < /dev/null &)\""
-```
-
-The first time, macOS may ask whether to allow it: click **Open** (or right click the icon, **Open**).
-To give it an icon, copy any image, select the app, **File > Get Info**, click the small icon at the
-top and paste. Moved the `murmur` folder? Run the command again from its new place.
-
-Linux (untested): a menu entry and a Desktop icon.
-
-```sh
-mkdir -p ~/.local/share/applications
-cat > ~/.local/share/applications/murmur.desktop <<EOF
-[Desktop Entry]
-Type=Application
-Name=Murmur
-Comment=Aardwolf MUD client
-Exec="$PWD/run.sh"
-Terminal=false
-Categories=Game;
-EOF
-cp ~/.local/share/applications/murmur.desktop ~/Desktop/ && chmod +x ~/Desktop/murmur.desktop
-```
-
-On GNOME, right click the Desktop icon once and choose **Allow Launching**.
+| System | Makes |
+|---|---|
+| macOS | `~/Desktop/Murmur.app`: says so instead of starting a second copy; `run/last-launch.log` has the output if it does not start. The first time, click **Open** if macOS asks. For an icon: copy an image, select the app, **File > Get Info**, click the small icon at the top, paste |
+| Linux (untested) | a menu entry and a Desktop icon (`murmur.desktop`); on GNOME, right click the Desktop icon once, **Allow Launching** |
 
 `run/client/` (not in git) is Murmur's client folder (`GetInfo(66)`): the package's plugins
 (`worlds/plugins/`, `lua/`, `socket/`, `sounds/`), the world file, the mapper database,
@@ -153,6 +123,7 @@ preferences and plugin state. Murmur reads nothing from the package or MUSHclien
 | `quick-start/import.sh <zip or folder>` | first import: copies what is not there yet |
 | `quick-start/import.sh <zip or folder> --code` | refresh plugins, `lua/`, `socket/`, `sounds/`; Murmur's data stays |
 | `quick-start/import.sh <zip or folder> --force` | refresh everything, data too (replaces Murmur's data) |
+| `quick-start/shortcut.sh` | Desktop shortcut that starts `./run.sh` (macOS app, Linux menu entry + Desktop icon) |
 | `tests/client_test.sh` | offline test against a fake MUD (two sessions; needs step 2) |
 
 Fonts: `run/client/murmur.ini` `[display]` overrides the world file's fonts, sizes in MUSHclient
