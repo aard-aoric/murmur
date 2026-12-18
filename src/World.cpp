@@ -455,6 +455,7 @@ void World::warn(const QString &text)
 
 void World::error(const QString &text)
 {
+    if (errorLog) *errorLog << text;
     noteRun(text, QColor(255, 80, 80));
     noteEnd();
 }

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+<!-- For the plugin test (the check option): one run-time error, one typo'd call, one call Murmur only fakes,
+     one other plugin loaded (refused in a test). -->
+<muclient><plugin name="TestBroken" id="cccccccccccccccccccccccc" language="Lua" version="1.0"></plugin>
+<script><![CDATA[
+local function Helper() return 1 end
+function OnPluginInstall()
+   Helper()
+   LoadPlugin("aard_GMCP_handler.xml")
+   SetCommandWindowWidth(10)
+   if false then Notee("never runs, but the name is a typo") end
+   local t = nil
+   print(t.x)
+end
+]]></script></muclient>

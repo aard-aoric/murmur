@@ -4,6 +4,11 @@ What changed in Murmur, newest first.
 
 ## 2026-12-18
 
+- **Plugins window: New..., Edit, Test.** New... makes a plugin from a template, loads it and opens it
+  in your editor; Edit opens the selected plugin's file; Test runs it alone (hidden, offline, throwaway
+  state, other plugins it loads refused) and lists errors, calls to functions defined nowhere and calls
+  Murmur only fakes. Editor:
+  `murmur.ini` `[editor] command=`. The test from a terminal: `Murmur --check FILE`.
 - **`input_position=top`** (`murmur.ini` `[display]`): the input bar above the output instead of below it,
   for a touch screen whose keyboard covers the bottom.
 - **`scrollbar_width=N`** (`murmur.ini` `[display]`): the output's scroll bar N pixels wide, easier to grab

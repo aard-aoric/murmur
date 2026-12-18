@@ -2,6 +2,8 @@
 // The working directory is the client directory (GetInfo(66)), like MUSHclient's install folder:
 // it holds murmur.ini, the lua/ folder and state/ (saved plugin state).
 #include "MainWindow.h"
+#include "Plugin.h"
+#include "PluginCheck.h"
 #include "World.h"
 
 #include <QApplication>
@@ -10,6 +12,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QSettings>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <QSocketNotifier>
 #include <csignal>
@@ -74,7 +77,20 @@ int main(int argc, char *argv[])
     const QString importState = ini.value("paths/import_state").toString();   // tests only
     world.importStateDir = importState.isEmpty() ? QString() : withSlash(inClient(importState));
 
-    world.offline = QApplication::arguments().contains("--offline");   // before any plugin can Connect()
+    // --check FILE: test one plugin (PluginCheck.h): offline, hidden, state in a throwaway folder
+    const QStringList startArgs = QApplication::arguments();
+    const int checkAt = int(startArgs.indexOf("--check"));
+    const QString checkFile = checkAt >= 0 && checkAt + 1 < startArgs.size()
+        ? QFileInfo(startArgs[checkAt + 1]).absoluteFilePath() : QString();
+    QTemporaryDir checkState;
+    QStringList checkErrors, checkRefused;
+    bool checkFailed = false;
+    if (!checkFile.isEmpty()) {
+        world.stateDir = withSlash(checkState.path());
+        world.errorLog = &checkErrors;
+        world.refusedPlugins = &checkRefused;   // its LoadPlugin of others is refused (it runs alone)
+    }
+    world.offline = startArgs.contains("--offline") || !checkFile.isEmpty();   // before any plugin can Connect()
     MainWindow window(&world);
 
     // For tests: MURMUR_STDOUT=1 prints the output window's text when the client quits;
@@ -93,13 +109,15 @@ int main(int argc, char *argv[])
             if (command != "\t" && command != "\r") world.execute(command);
         } });
     };
-    if (args.contains("--offline")) typeCommands();
+    if (world.offline) typeCommands();
     else QObject::connect(&world, &World::connectionChanged, [typeCommands](bool up) { if (up) typeCommands(); });
     // MURMUR_SNAPSHOT=file.png saves a picture of this window (only) when the client quits
-    QObject::connect(&app, &QApplication::aboutToQuit, [&world, &window] {
+    QObject::connect(&app, &QApplication::aboutToQuit, [&world, &window, &checkFile, &checkErrors, &checkFailed] {
         const QString snapshot = qEnvironmentVariable("MURMUR_SNAPSHOT");
         if (!snapshot.isEmpty()) window.grab().save(snapshot);
         world.shutdown();
+        if (!checkFile.isEmpty())
+            std::fputs(PluginCheck::report(&world, checkFile, checkErrors, &checkFailed).toUtf8().constData(), stdout);
         if (qEnvironmentVariableIsSet("MURMUR_STDOUT"))
             std::fputs((window.outputText() + "\n").toUtf8().constData(), stdout);
     });
@@ -142,26 +160,34 @@ int main(int argc, char *argv[])
         window.resize(wh.value(0).toInt(), wh.value(1).toInt());
     }
 
-    window.show();
+    if (checkFile.isEmpty()) window.show();
     world.skipPlugins = ini.value("plugins/skip").toStringList();
     for (QString &s : world.skipPlugins) s = s.trimmed();
-    // load = world: the world file's own plugin list, in its order (as MUSHclient)
-    QStringList load = ini.value("plugins/load").toStringList();
-    if (load.size() == 1 && load[0].trimmed() == "world") load = world.worldPlugins;
-    // and the Plugins window's choices (plugins.ini): minus removed files, plus added ones
-    world.loadPluginChoices();
-    auto listed = [](const QStringList &list, const QString &name) {
-        return list.contains(QString(name).replace('\\', '/'), Qt::CaseInsensitive);
-    };
-    QStringList names;
-    for (const QString &name : load)
-        if (!listed(world.pluginsRemoved, name.trimmed())) names << QString(name.trimmed()).replace('\\', '/');
-    for (const QString &name : world.pluginsAdded)
-        if (!listed(names, name)) names << name;
-    for (const QString &name : names)
-        world.loadPlugin(QDir(world.pluginsDir).absoluteFilePath(name));
-    for (const QString &id : world.pluginsDisabled) world.enablePlugin(id, false);
-    if (!args.contains("--offline"))
+    // --check: only the plugin under test (and LoadPlugin refuses others, World::refusedPlugins).
+    // Others would run with empty state and could write over their real data files when they close.
+    if (!checkFile.isEmpty()) {
+        world.loadPlugin(checkFile);
+        QTimer::singleShot(2000, &app, &QApplication::quit);   // its timers and deferred work get to run
+    } else {
+        // load = world: the world file's own plugin list, in its order (as MUSHclient)
+        QStringList load = ini.value("plugins/load").toStringList();
+        if (load.size() == 1 && load[0].trimmed() == "world") load = world.worldPlugins;
+        // and the Plugins window's choices (plugins.ini): minus removed files, plus added ones
+        world.loadPluginChoices();
+        auto listed = [](const QStringList &list, const QString &name) {
+            return list.contains(QString(name).replace('\\', '/'), Qt::CaseInsensitive);
+        };
+        QStringList names;
+        for (const QString &name : load)
+            if (!listed(world.pluginsRemoved, name.trimmed())) names << QString(name.trimmed()).replace('\\', '/');
+        for (const QString &name : world.pluginsAdded)
+            if (!listed(names, name)) names << name;
+        for (const QString &name : names)
+            world.loadPlugin(QDir(world.pluginsDir).absoluteFilePath(name));
+        for (const QString &id : world.pluginsDisabled) world.enablePlugin(id, false);
+    }
+    if (!world.offline)
         world.connectToMud();
-    return app.exec();
+    const int code = app.exec();
+    return checkFailed ? 1 : code;
 }

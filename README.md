@@ -164,10 +164,26 @@ bottom, Cmd/Ctrl F and G), the font items and Plugins....
 | In the window | Does | After a restart |
 |---|---|---|
 | the **On** checkbox | turns a plugin off or on | stays off or on |
+| **New...** | makes a plugin from a template (asks a name and what it does), loads it and opens it in your editor | loaded again |
 | **Add...** | loads a plugin file | loaded again |
 | **Remove** | unloads the selected plugin | not loaded |
+| **Edit** | opens the selected plugin's file in your editor | |
 | **Reload** | loads the selected plugin's file again (after editing it) | |
+| **Test** | runs the selected plugin's file alone and lists what went wrong | |
 | **Info** (or a double click) | shows the plugin's description | |
+
+**Edit** and **New...** use `command=` under `[editor]` in `run/client/murmur.ini` (for example
+`command=code`, or `command=open -a BBEdit`); without it, the system's text editor on macOS
+(TextEdit unless you changed it) and the default app for `.xml` files elsewhere.
+
+**Test** starts Murmur again, hidden and offline, with only that plugin and a throwaway state
+folder, for 2 seconds. It reports whether the plugin loads, any errors while it starts and closes,
+calls to functions defined nowhere (a typo, or a MUSHclient function Murmur lacks), and calls to
+functions Murmur accepts but ignores. Plugins it loads itself (`LoadPlugin`, for example the package's
+`checkplugin`) are not loaded in a test; the report names them. The plugin really runs: files it
+writes itself are real.
+The same test from a terminal, in `run/client`: `../../build/Murmur.app/Contents/MacOS/Murmur
+--check worlds/plugins/File.xml` (Linux: `../../build/Murmur`); it exits with 1 when the plugin fails.
 
 Murmur keeps these choices in `run/client/plugins.ini` and never changes the world file. At
 start it loads the world file's plugins, minus the ones removed, plus the ones added, then turns

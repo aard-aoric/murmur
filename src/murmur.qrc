@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/">
+        <file>templates/plugin.xml</file>
+    </qresource>
+</RCC>

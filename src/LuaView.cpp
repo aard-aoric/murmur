@@ -289,6 +289,14 @@ const luaL_Reg kViewUtils[] = {{"reload_global_prefs", L_okOnly}, {nullptr, null
 
 } // namespace
 
+QStringList LuaApi::fakedFunctions()
+{
+    QStringList names;
+    for (const luaL_Reg *r = kViewLib; r->name; ++r)
+        if (r->func == L_okOnly) names << r->name;
+    return names;
+}
+
 void LuaApi::installView(lua_State *L)
 {
     luaL_register(L, "world", kViewLib);

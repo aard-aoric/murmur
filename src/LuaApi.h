@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
 
 struct lua_State;
 class Plugin;
@@ -12,5 +13,6 @@ void installWindows(lua_State *L);   // LuaWindows.cpp: Window*, GetOption, Text
 void installRex(lua_State *L);       // LuaRex.cpp: the rex (PCRE) library
 void installView(lua_State *L);      // LuaView.cpp: command line, output view, keys, prefs, ...
 void installAsync(lua_State *L);     // LuaAsync.cpp: llthreads2 for the package's async.lua (HTTP)
+QStringList fakedFunctions();         // LuaView.cpp: accepted (eOK) but doing nothing in Murmur
 QString uniqueName(const char *kind);   // "*trigger0000000001": the name of an unlabelled item
 }

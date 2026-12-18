@@ -601,6 +601,10 @@ int L_LoadPlugin(lua_State *L)
     if (QFileInfo(path).isRelative()) path = world(L)->pluginsDir + path;
     path = onDisk(path);
     if (!QFileInfo::exists(path)) return pushCode(L, ec("ePluginFileNotFound"));
+    if (QStringList *refused = world(L)->refusedPlugins) {   // a plugin test runs one plugin alone
+        if (!refused->contains(QFileInfo(path).fileName())) *refused << QFileInfo(path).fileName();
+        return pushCode(L, ec("ePluginFileNotFound"));
+    }
     world(L)->loadPlugin(path);
     return pushCode(L, ec("eOK"));
 }

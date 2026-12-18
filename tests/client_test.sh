@@ -112,6 +112,11 @@ rm -f "$T/window.ini"
 # SIGTERM (docker stop) quits like closing the window: the state of session 6 is there in session 7
 STOP_SIGNAL=1 session 6
 session 7
+# the plugin test (--check; the Plugins window's Test button): New...'s template, and a broken plugin
+sed -e 's/@NAME@/HelloX/g' -e 's/@COMMAND@/hx/g' -e 's/@ID@/dddddddddddddddddddddddd/' \
+    -e 's/@PURPOSE@/Says hello/g' -e 's/@DATE@/2026-12-18 12:00:00/' src/templates/plugin.xml > "$T/HelloX.xml"
+(cd "$T" && MURMUR_STDOUT=1 QT_QPA_PLATFORM=offscreen "$APP" --check HelloX.xml --exec "hx help" > check1.out 2>/dev/null; echo "EXIT $?" >> check1.out)
+(cd "$T" && QT_QPA_PLATFORM=offscreen "$APP" --check "$OLDPWD/tests/plugins/test_broken.xml" > check2.out 2>/dev/null; echo "EXIT $?" >> check2.out)
 
 echo "----- session 1 window"; grep -v "^x\{100\}" "$T/client1.out"
 echo "----- session 1, fake MUD received"; cat "$T/mud1.json"
@@ -199,5 +204,11 @@ check "expand_variables: @name in match and send" 'has "PROBE expanded [Tester e
 check "full buffer scrolled back: text stays put" 'grep -qF "FULLSCROLL 50" "$T/client3.out"'
 check "plugins.ini: removed, added, turned off" 'grep -qF "PLUGINLIST false true false" "$T/client4.out"'
 check "file names in any case: plugin, require, io.open, sound" 'has "CASE CASEMOD true 0"'
+check "plugin test: the New... template passes" 'grep -qF "Result: PASS" "$T/check1.out" && grep -qF "EXIT 0" "$T/check1.out"'
+check "plugin test: the template's help alias answers" 'grep -qF "hx help    this text" "$T/check1.out"'
+check "plugin test: a run-time error fails it" 'grep -qF "attempt to index local" "$T/check2.out" && grep -qF "EXIT 1" "$T/check2.out"'
+check "plugin test: a call defined nowhere is named, a local one is not" 'grep -q "defined nowhere.*: Notee$" "$T/check2.out"'
+check "plugin test: another plugin it loads is refused and named" 'grep -q "not loaded in a test.*: aard_GMCP_handler.xml$" "$T/check2.out"'
+check "plugin test: a faked function is named" 'grep -q "accepts but ignores.*SetCommandWindowWidth" "$T/check2.out"'
 check "no Lua errors"                      '! grep -qi "error" "$T/client1.out" "$T/client2.out"'
 exit $fail

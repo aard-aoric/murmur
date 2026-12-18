@@ -2,15 +2,26 @@
 #include "Plugin.h"
 #include "World.h"
 
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QDesktopServices>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QInputDialog>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QPointer>
+#include <QProcess>
+#include <QProcessEnvironment>
 #include <QPushButton>
+#include <QRandomGenerator>
+#include <QRegularExpression>
+#include <QSettings>
 #include <QTableWidget>
 #include <QTimer>
+#include <QUrl>
 #include <QVBoxLayout>
 
 namespace {
@@ -36,9 +47,12 @@ PluginsDialog::PluginsDialog(World *world, QWidget *parent) : QDialog(parent), m
         connect(b, &QPushButton::clicked, this, slot);
         buttons->addWidget(b);
     };
+    button("New...", "Make a new plugin from a template, load it and open it in your editor", &PluginsDialog::create);
     button("Add...", "Load a plugin file; it is loaded again next time", &PluginsDialog::add);
     button("Remove", "Unload the selected plugin; it is not loaded next time", &PluginsDialog::remove);
+    button("Edit", "Open the selected plugin's file in your editor (murmur.ini [editor] command=)", &PluginsDialog::edit);
     button("Reload", "Load the selected plugin's file again (after editing it)", &PluginsDialog::reload);
+    button("Test", "Run the selected plugin's file alone, offline, and list its errors", &PluginsDialog::test);
     button("Info", "The selected plugin's description", &PluginsDialog::showInfo);
     buttons->addStretch();
     auto *close = new QPushButton("Close");
@@ -103,7 +117,12 @@ QString PluginsDialog::selectedId() const
 void PluginsDialog::add()
 {
     const QString path = QFileDialog::getOpenFileName(this, "Add plugin", m_world->pluginsDir, "Plugins (*.xml)");
-    if (path.isEmpty() || !m_world->loadPlugin(path)) return;   // a failed load shows its error
+    if (!path.isEmpty()) addFile(path);
+}
+
+void PluginsDialog::addFile(const QString &path)
+{
+    if (!m_world->loadPlugin(path)) return;   // a failed load shows its error
     const QString name = m_world->pluginListName(path);
     if (!m_world->pluginsRemoved.removeAll(name)
         && !m_world->worldPlugins.contains(QString(name), Qt::CaseInsensitive))
@@ -135,19 +154,116 @@ void PluginsDialog::reload()
         QTimer::singleShot(0, m_world, [w = m_world, id] { w->enablePlugin(id, false); });
 }
 
+QPlainTextEdit *PluginsDialog::showText(const QString &title, const QString &content)
+{
+    auto *info = new QDialog(this);
+    info->setAttribute(Qt::WA_DeleteOnClose);
+    info->setWindowTitle(title);
+    info->resize(640, 420);
+    auto *text = new QPlainTextEdit(info);
+    text->setReadOnly(true);
+    text->setPlainText(content);
+    (new QVBoxLayout(info))->addWidget(text);
+    info->show();
+    return text;
+}
+
 void PluginsDialog::showInfo()
 {
     const Plugin *p = m_world->plugin(selectedId());
     if (!p) return;
-    auto *info = new QDialog(this);
-    info->setAttribute(Qt::WA_DeleteOnClose);
-    info->setWindowTitle(p->name);
-    info->resize(640, 420);
-    auto *text = new QPlainTextEdit(info);
-    text->setReadOnly(true);
-    text->setPlainText(QString("%1 %2 by %3\nid %4\nfile %5\n\n%6\n\n%7")
+    showText(p->name, QString("%1 %2 by %3\nid %4\nfile %5\n\n%6\n\n%7")
         .arg(p->name, p->versionText, p->author, p->id, p->file,
              p->purpose, p->description));
-    (new QVBoxLayout(info))->addWidget(text);
-    info->show();
+}
+
+// New...: a plugin from the built-in template (src/templates/plugin.xml), loaded and opened
+void PluginsDialog::create()
+{
+    bool ok = false;
+    const QString name = QInputDialog::getText(this, "New plugin",
+        "Name (letters, digits and _, starting with a letter; it is also the file name):",
+        QLineEdit::Normal, QString(), &ok).trimmed();
+    if (!ok || name.isEmpty()) return;
+    if (!QRegularExpression("^[A-Za-z]\\w*$").match(name).hasMatch()) {
+        QMessageBox::warning(this, "New plugin", "Use only letters, digits and _, starting with a letter.");
+        return;
+    }
+    const QString path = m_world->pluginsDir + name + ".xml";
+    if (QFileInfo::exists(path)) {
+        QMessageBox::warning(this, "New plugin", path + " already exists.");
+        return;
+    }
+    const QString purpose = QInputDialog::getText(this, "New plugin", "What it does (one line):",
+        QLineEdit::Normal, QString(), &ok).trimmed();
+    if (!ok) return;
+    if (purpose.contains(QRegularExpression("[\"<>&]"))) {
+        QMessageBox::warning(this, "New plugin", "Leave out \" < > and & (they need escaping in XML); add them in the editor.");
+        return;
+    }
+    QFile templ(":/templates/plugin.xml");
+    if (!templ.open(QIODevice::ReadOnly)) return;   // built in: always there
+    QString id;
+    for (int i = 0; i < 24; ++i) id += "0123456789abcdef"[QRandomGenerator::system()->bounded(16)];
+    const QString text = QString::fromLatin1(templ.readAll())
+        .replace("@NAME@", name).replace("@COMMAND@", name.toLower()).replace("@ID@", id)
+        .replace("@PURPOSE@", purpose)
+        .replace("@DATE@", QDateTime::currentDateTime().toString("yyyy-MM-dd hh:mm:ss"));
+    QFile out(path);
+    if (!out.open(QIODevice::WriteOnly) || out.write(text.toLatin1()) < 0) {
+        QMessageBox::warning(this, "New plugin", "Cannot write " + path);
+        return;
+    }
+    out.close();
+    addFile(path);
+    openInEditor(path);
+}
+
+void PluginsDialog::edit()
+{
+    const Plugin *p = m_world->plugin(selectedId());
+    if (p && !p->isWorldScript) openInEditor(p->file);
+}
+
+// murmur.ini [editor] command= (for example: code, or open -a BBEdit); without it the system's
+// text editor on macOS (open -t: TextEdit unless changed), the default app for .xml elsewhere
+void PluginsDialog::openInEditor(const QString &file)
+{
+    QStringList command = QProcess::splitCommand(
+        QSettings(m_world->appDir + "murmur.ini", QSettings::IniFormat).value("editor/command").toString());
+    bool ok;
+    if (!command.isEmpty()) {
+        const QString program = command.takeFirst();
+        ok = QProcess::startDetached(program, command << file);
+    } else {
+#ifdef Q_OS_MACOS
+        ok = QProcess::startDetached("open", {"-t", file});
+#else
+        ok = QDesktopServices::openUrl(QUrl::fromLocalFile(file));
+#endif
+    }
+    if (!ok) QMessageBox::warning(this, "Edit plugin", "Could not open an editor for " + file
+                                                      + "\n(murmur.ini [editor] command= chooses one)");
+}
+
+// Test: this program again with --check (PluginCheck.h), hidden; its report in a window
+void PluginsDialog::test()
+{
+    const Plugin *p = m_world->plugin(selectedId());
+    if (!p || p->isWorldScript || p->inert) return;
+    QPlainTextEdit *text = showText("Test: " + p->name, "Testing " + p->name + " (a few seconds)...");
+    auto *run = new QProcess(this);
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert("QT_QPA_PLATFORM", "offscreen");   // no window
+    env.remove("MURMUR_STDOUT");
+    run->setProcessEnvironment(env);
+    run->setWorkingDirectory(m_world->appDir);
+    connect(run, &QProcess::finished, this, [run, text = QPointer<QPlainTextEdit>(text)](int, QProcess::ExitStatus status) {
+        QString report = QString::fromUtf8(run->readAllStandardOutput());
+        if (status != QProcess::NormalExit || report.isEmpty())
+            report += "The test run crashed or printed nothing:\n" + QString::fromUtf8(run->readAllStandardError());
+        if (text) text->setPlainText(report);
+        run->deleteLater();
+    });
+    run->start(QCoreApplication::applicationFilePath(), {"--check", p->file});
 }

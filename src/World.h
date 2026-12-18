@@ -87,6 +87,8 @@ public:
     void noteEnd();            // ends the note line (Note = Tell + end)
     void warn(const QString &text);
     void error(const QString &text);
+    QStringList *errorLog = nullptr;   // --check: every error() is also kept here
+    QStringList *refusedPlugins = nullptr;   // --check: other plugins the tested one tried to load (not loaded)
     void send(const QByteArray &text, bool echo);
     void sendPacket(const QByteArray &bytes) { m_telnet.sendRaw(bytes); }
     void execute(const QString &command);          // aliases, command stack, script prefix

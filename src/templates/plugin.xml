@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+<!DOCTYPE muclient>
+<!-- Made by Murmur's Plugins > New... Works in MUSHclient too: it uses only MUSHclient's functions. -->
+<muclient>
+<plugin
+   name="@NAME@"
+   author=""
+   id="@ID@"
+   language="Lua"
+   purpose="@PURPOSE@"
+   date_written="@DATE@"
+   version="1.0"
+   save_state="y"
+>
+<description trim="y">
+<![CDATA[
+@PURPOSE@
+
+@COMMAND@ help    this text
+]]>
+</description>
+</plugin>
+
+<aliases>
+  <alias match="^@COMMAND@ help$" regexp="y" enabled="y" script="ShowHelp" sequence="100"></alias>
+</aliases>
+
+<script>
+<![CDATA[
+function ShowHelp()
+   Note(GetPluginInfo(GetPluginID(), 3))   -- 3 = the description above
+end
+
+function OnPluginInstall()
+   ColourNote("lime", "", "@NAME@ loaded. Type '@COMMAND@ help'.")
+end
+]]>
+</script>
+</muclient>

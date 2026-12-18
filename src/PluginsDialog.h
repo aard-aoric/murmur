@@ -1,8 +1,9 @@
 // Plugins window (MUSHclient's File > Plugins): turn plugins on and off, add, remove, reload, read
-// their description. Lasting choices go to plugins.ini (World::savePluginChoices).
+// their description; make a new one, edit and test one. Lasting choices go to plugins.ini (World::savePluginChoices).
 #pragma once
 #include <QDialog>
 
+class QPlainTextEdit;
 class QTableWidget;
 class World;
 
@@ -15,9 +16,15 @@ private:
     void refresh();           // the table from the loaded plugins
     QString selectedId() const;
     void add();
+    void addFile(const QString &path);   // loads it and keeps it in the list for next time
     void remove();
     void reload();
     void showInfo();
+    void create();            // New...
+    void edit();
+    void test();
+    void openInEditor(const QString &file);
+    QPlainTextEdit *showText(const QString &title, const QString &content);   // a read-only text window
 
     World *m_world;
     QTableWidget *m_table;

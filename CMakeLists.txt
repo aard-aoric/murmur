@@ -12,6 +12,7 @@ endif()
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)   # src/murmur.qrc: files built into the program (the New plugin template)
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets Network Multimedia)
 find_package(ZLIB REQUIRED)   # MCCP compression
@@ -83,7 +84,9 @@ add_executable(Murmur MACOSX_BUNDLE
     src/WinCompat.cpp
     src/MiniWindow.cpp src/MiniWindow.h
     src/OutputArea.cpp src/OutputArea.h
-    src/PluginsDialog.cpp src/PluginsDialog.h)
+    src/PluginsDialog.cpp src/PluginsDialog.h
+    src/PluginCheck.cpp src/PluginCheck.h
+    src/murmur.qrc)
 # ffi.C finds WinCompat's functions by name in the running program: Linux only lists an
 # executable's functions for that when they are exported (macOS always does)
 set_target_properties(Murmur PROPERTIES ENABLE_EXPORTS ON)
