@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "Notepad.h"
 #include "PluginsDialog.h"
 #include "OutputArea.h"
 #include "Plugin.h"
@@ -550,6 +551,19 @@ void MainWindow::setAccelerator(const QString &key, const QString &send, int sen
     });
 }
 
+QList<Notepad *> MainWindow::notepads() const { return findChildren<Notepad *>(QString(), Qt::FindDirectChildrenOnly); }
+
+Notepad *MainWindow::newNotepad(const QString &title, bool activate)
+{
+    auto *n = new Notepad(title, this);
+    if (activate) n->activate();
+    else {   // AppendToNotepad, ReplaceNotepad: shown, the main window keeps the focus
+        n->setAttribute(Qt::WA_ShowWithoutActivating);
+        n->show();
+    }
+    return n;
+}
+
 QStringList MainWindow::accelerators() const
 {
     QStringList out;
@@ -605,6 +619,9 @@ QSize MainWindow::inputFontSize() const
 
 void MainWindow::closeEvent(QCloseEvent *e)
 {
+    if (e->spontaneous())   // closed by the user: changed notepads offer to save first, as MUSHclient
+        for (Notepad *n : notepads())
+            if (!n->askSave()) { e->ignore(); return; }
     QSettings(m_world->appDir + "window.ini", QSettings::IniFormat).setValue("window/geometry", saveGeometry());
     QMainWindow::closeEvent(e);
 }

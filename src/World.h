@@ -18,6 +18,7 @@
 #include <vector>
 
 class MiniWindow;
+class Notepad;
 
 // What the Lua API needs from the window: the command line, the output view, the status bar
 // and keys. MainWindow implements it.
@@ -47,6 +48,8 @@ public:
     virtual int outputFontHeight() const = 0;
     virtual int outputRowCount() const = 0;   // display rows (wrapped lines count each row), the scroll position's unit
     virtual QSize inputFontSize() const = 0;
+    virtual QList<Notepad *> notepads() const = 0;                        // open notepads, oldest first
+    virtual Notepad *newNotepad(const QString &title, bool activate) = 0;  // shown; activate = brought to the front
 };
 
 class Plugin;

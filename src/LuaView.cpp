@@ -1,9 +1,10 @@
 // World functions the Aardwolf package's own plugins need: the command line, output selection
 // and styles, scrolling, key shortcuts (Accelerator), status bar, fonts, colours, global
-// preferences, plugin unloading, ImportXML. The window side is the View interface (MainWindow).
+// preferences, plugin unloading, ImportXML, notepads. The window side is the View interface (MainWindow).
 #include "LuaApi.h"
 #include "WinCompat.h"
 #include "LuaUtil.h"
+#include "Notepad.h"
 #include "Plugin.h"
 #include "World.h"
 
@@ -266,6 +267,113 @@ int L_ImportXML(lua_State *L)
     return 1;
 }
 
+// ------------------------------------------------------------- notepads (Notepad.h)
+// MUSHclient's types: the "boolean" ones return true/false, the "long" ones 1/0.
+
+Notepad *notepad(lua_State *L) { return Notepad::find(view(L), toStr(L, 1)); }
+int pushOk(lua_State *L, bool ok) { lua_pushnumber(L, ok ? 1 : 0); return 1; }
+
+// SendToNotepad(title, ...): always a new notepad, brought to the front; the rest is joined
+int L_SendToNotepad(lua_State *L)
+{
+    if (view(L)) view(L)->newNotepad(toStr(L, 1), true)->write(concatArgs(L, "", 2), false);
+    lua_pushboolean(L, view(L) != nullptr);
+    return 1;
+}
+int L_AppendToNotepad(lua_State *L) { lua_pushboolean(L, Notepad::write(view(L), toStr(L, 1), concatArgs(L, "", 2), false)); return 1; }
+int L_ReplaceNotepad(lua_State *L) { lua_pushboolean(L, Notepad::write(view(L), toStr(L, 1), concatArgs(L, "", 2), true)); return 1; }
+int L_ActivateNotepad(lua_State *L)
+{
+    Notepad *n = notepad(L);
+    if (n) n->activate();
+    lua_pushboolean(L, n != nullptr);
+    return 1;
+}
+int L_GetNotepadText(lua_State *L) { Notepad *n = notepad(L); pushStr(L, n ? n->text() : QString()); return 1; }
+int L_GetNotepadLength(lua_State *L) { Notepad *n = notepad(L); lua_pushnumber(L, n ? n->length() : 0); return 1; }
+// GetNotepadList(all): one world here, so all = its own; nil when none is open
+int L_GetNotepadList(lua_State *L)
+{
+    const QList<Notepad *> list = view(L) ? view(L)->notepads() : QList<Notepad *>();
+    if (list.isEmpty()) { lua_pushnil(L); return 1; }
+    lua_newtable(L);
+    for (int i = 0; i < list.size(); ++i) { pushStr(L, list[i]->title); lua_rawseti(L, -2, i + 1); }
+    return 1;
+}
+int L_SaveNotepad(lua_State *L) { Notepad *n = notepad(L); return pushOk(L, n && n->save(optStr(L, 2), optBool(L, 3))); }
+// CloseNotepad(title, query_save): query_save offers to save changes first
+int L_CloseNotepad(lua_State *L)
+{
+    Notepad *n = notepad(L);
+    if (!n || (optBool(L, 2) && !n->askSave())) return pushOk(L, false);
+    delete n;   // not close(): that would offer to save again
+    return pushOk(L, true);
+}
+int L_NotepadSaveMethod(lua_State *L)
+{
+    Notepad *n = notepad(L);
+    const int method = int(optLong(L, 2));
+    if (n && method >= 0 && method <= 2) n->saveMethod = method;
+    lua_pushboolean(L, n && method >= 0 && method <= 2);
+    return 1;
+}
+int L_NotepadReadOnly(lua_State *L)
+{
+    Notepad *n = notepad(L);
+    if (n) n->setReadOnly(optBool(L, 2, true));
+    return pushOk(L, n);
+}
+// NotepadColour(title, text, background): colour names or #RRGGBB
+int L_NotepadColour(lua_State *L)
+{
+    Notepad *n = notepad(L);
+    const QColor text = parseColour(optStr(L, 2)), back = parseColour(optStr(L, 3));
+    if (!n || !text.isValid() || !back.isValid()) return pushOk(L, false);
+    QPalette p = n->palette();
+    p.setColor(QPalette::Text, text);
+    p.setColor(QPalette::Base, back);
+    n->setPalette(p);
+    return pushOk(L, true);
+}
+// NotepadFont(title, name, size, style, charset): empty name or size 0 = unchanged; style 1 bold,
+// 2 italic, 4 underline, 8 strikeout; the charset is Windows-only
+int L_NotepadFont(lua_State *L)
+{
+    Notepad *n = notepad(L);
+    if (!n) return pushOk(L, false);
+    QFont f = n->font();
+    if (!optStr(L, 2).isEmpty()) f.setFamily(optStr(L, 2));
+    if (optLong(L, 3) > 0) f.setPointSizeF(double(optLong(L, 3)));
+    const long style = optLong(L, 4);
+    f.setBold(style & 1);
+    f.setItalic(style & 2);
+    f.setUnderline(style & 4);
+    f.setStrikeOut(style & 8);
+    n->setFont(f);
+    return pushOk(L, true);
+}
+// Positions are relative to the main window's top left corner, as MUSHclient's (its client area)
+int L_MoveNotepadWindow(lua_State *L)
+{
+    Notepad *n = notepad(L);
+    if (!n) return pushOk(L, false);
+    const QPoint origin = n->parentWidget()->geometry().topLeft();
+    n->setGeometry(origin.x() + int(optLong(L, 2)), origin.y() + int(optLong(L, 3)), int(optLong(L, 4)), int(optLong(L, 5)));
+    return pushOk(L, true);
+}
+int L_GetNotepadWindowPosition(lua_State *L)
+{
+    Notepad *n = notepad(L);
+    if (!n) { lua_pushnil(L); return 1; }
+    const QRect g = n->geometry().translated(-n->parentWidget()->geometry().topLeft());
+    lua_newtable(L);
+    lua_pushnumber(L, g.left()); lua_setfield(L, -2, "left");
+    lua_pushnumber(L, g.top()); lua_setfield(L, -2, "top");
+    lua_pushnumber(L, g.width()); lua_setfield(L, -2, "width");
+    lua_pushnumber(L, g.height()); lua_setfield(L, -2, "height");
+    return 1;
+}
+
 const luaL_Reg kViewLib[] = {
     {"GetCommand", L_GetCommand}, {"SetCommandSelection", L_SetCommandSelection},
     {"GetCommandCursorPosition", L_GetCommandCursorPosition}, {"SetCommandWindowHeight", L_SetCommandWindowHeight},
@@ -284,6 +392,12 @@ const luaL_Reg kViewLib[] = {
     {"Debug", L_Debug}, {"GetGlobalOption", L_GetGlobalOption}, {"GetGlobalOptionList", L_GetGlobalOptionList},
     {"GetAlphaOptionList", L_GetAlphaOptionList}, {"GetOptionList", L_GetOptionList},
     {"UnloadPlugin", L_UnloadPlugin}, {"ImportXML", L_ImportXML},
+    {"SendToNotepad", L_SendToNotepad}, {"AppendToNotepad", L_AppendToNotepad}, {"ReplaceNotepad", L_ReplaceNotepad},
+    {"ActivateNotepad", L_ActivateNotepad}, {"GetNotepadText", L_GetNotepadText}, {"GetNotepadLength", L_GetNotepadLength},
+    {"GetNotepadList", L_GetNotepadList}, {"SaveNotepad", L_SaveNotepad}, {"CloseNotepad", L_CloseNotepad},
+    {"NotepadSaveMethod", L_NotepadSaveMethod}, {"NotepadReadOnly", L_NotepadReadOnly}, {"NotepadColour", L_NotepadColour},
+    {"NotepadFont", L_NotepadFont}, {"MoveNotepadWindow", L_MoveNotepadWindow},
+    {"GetNotepadWindowPosition", L_GetNotepadWindowPosition},
     {nullptr, nullptr}};
 
 const luaL_Reg kViewUtils[] = {{"reload_global_prefs", L_okOnly}, {nullptr, nullptr}};

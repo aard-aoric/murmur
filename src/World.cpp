@@ -2,6 +2,7 @@
 #include "WinCompat.h"
 #include "LuaUtil.h"
 #include "MiniWindow.h"
+#include "Notepad.h"
 #include "Plugin.h"
 
 #include <QDateTime>
@@ -613,6 +614,8 @@ void World::sendTo(Plugin *p, int where, const QString &text, const QString &wha
     case 0: case 8: case 13: send(text.toUtf8(), false); break;   // world, queue, immediate
     case 1: emit commandText(text); break;                        // command window
     case 2: noteRun(text, noteColour()); noteEnd(); break;        // output
+    case 4: if (view) view->newNotepad(what, true)->write(text + "\r\n", false); break;   // new notepad
+    case 5: case 7: Notepad::write(view, what, text + "\r\n", where == 7); break;          // append, replace
     case 9: p->variables[variable] = text.toUtf8(); break;        // variable
     case 10: execute(text); break;                                // execute
     case 12: case 14: p->runCode(text.toUtf8(), what); break;     // script

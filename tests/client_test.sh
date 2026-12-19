@@ -81,6 +81,10 @@ session 1 --click 110,110 "$@" --rclick 900,500 \
   --exec '\\\CallPlugin("aaaaaaaaaaaaaaaaaaaaaaaa", "probe_cmd")' \
   --exec '\\\SetAlphaOption("log_line_preamble_notes", "[%H:%M:%S] ") OpenLog(GetInfo(66) .. "logs\\lgtest.txt", false) Note("LOGGED NOTE") CloseLog() local f = io.open(GetInfo(66) .. "logs/lgtest.txt") local t = f:read("*a") f:close() print("LOGTIME", t:match("^%[%d%d:%d%d:%d%d%] LOGGED NOTE") ~= nil)' \
   --exec '\\\local k = table.concat(AcceleratorList(), ",") Accelerator("Numpad8", "x") RestoreAccelerator("Numpad8") print("KEYPAD", k, table.concat(AcceleratorList(), ","):find("numpad8 = north") ~= nil)' \
+  --exec '\\\AppendToNotepad("np", "a\r\n", "b") local t = GetNotepadText("NP") ReplaceNotepad("np", "x") local f = GetInfo(66) .. "logs/np.txt" local saved = SaveNotepad("np", f) local h = io.open(f) local s = h:read("*a") h:close() os.remove(f) print("NOTEPAD", t == "a\r\nb", GetNotepadLength("np") == 1, #t == 4, table.concat(GetNotepadList(), ","), GetNotepadText("np"), saved, s, NotepadColour("np", "whitesmoke", "#102030"), NotepadColour("np", "nosuchcolour", "red"), NotepadReadOnly("np"), NotepadSaveMethod("np", 2), CloseNotepad("np"), GetNotepadList(), GetNotepadText("np") == "", ActivateNotepad("np"))' \
+  --exec 'npal one' --exec 'npal two' \
+  --exec '\\\print("NPSEND", (GetNotepadText("Alias: npal"):gsub("\r\n", "|"))) CloseNotepad("Alias: npal")' \
+  --exec '\\\AppendToNotepad("left open", "changed: quitting must not stop to ask about saving it")' \
   --exec '\\\print("LIBS", bit.test(6, 2), bit.clear(7, 2), utils.tohex(utils.md5("abc")))' \
   --exec '\\\package.path = "./casetest/?.lua;" .. package.path print("CASE", require("mixedcase"), io.open("CASETEST/MIXEDCASE.LUA") ~= nil, PlaySound(0, "1BEEP.WAV", false, 0, 0))' \
   --exec 'gmcpdebug 1' \
@@ -167,6 +171,9 @@ check "miniwindow: pixel colour"           'has "PROBE pixel blue true"'
 check "WindowImageOp fills with an image (r2382 mapper)" 'has "PROBE imageop red true"'
 check "GetWorldID (r2382 mapper)"          'has "PROBE worldid $WORLD_ID"'
 check "RestoreAccelerator drops the key (r2382 splitscreen)" 'has "PROBE restore 0 true"'
+check "notepads: write, replace, \\r\\n text, length, list, save, colour, close" 'has "NOTEPAD true true true np x 1 x 1 0 1 true 1 nil true false"'
+check "alias send to notepad (append) adds a line each" 'has "NPSEND said one|said two|"'
+check "a changed notepad does not stop the quit (no save question)" 'grep -q "^NPSEND" "$T/client1.out"'
 check "world file keypad keys are accelerators, Restore gives them back" 'grep "^KEYPAD" "$T/client1.out" | grep -F "numpad8 = north" | grep -F "ctrl+add = down" | grep -vF "numpad1" | grep -qF " true"'
 check "miniwindow: click -> down, up"      'has "PROBE hotspot down hs" && has "PROBE hotspot up hs left=true"'
 if [ -n "$TWX" ]; then

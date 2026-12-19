@@ -71,6 +71,7 @@ target_compile_options(mushbits PRIVATE -w)
 add_executable(Murmur MACOSX_BUNDLE
     src/main.cpp
     src/MainWindow.cpp src/MainWindow.h
+    src/Notepad.cpp src/Notepad.h
     src/Telnet.cpp src/Telnet.h
     src/Ansi.cpp src/Ansi.h
     src/World.cpp src/World.h

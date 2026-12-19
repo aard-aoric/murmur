@@ -42,6 +42,8 @@ public:
     bool doCommand(const QString &name) override;
     void setAccelerator(const QString &key, const QString &send, int sendTo, const QString &pluginId) override;
     QStringList accelerators() const override;
+    QList<Notepad *> notepads() const override;
+    Notepad *newNotepad(const QString &title, bool activate) override;
     Selection outputSelection() const override;
     void setOutputSelection(const Selection &s) override;
     int scrollPosition() const override;

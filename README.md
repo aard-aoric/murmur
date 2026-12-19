@@ -151,6 +151,12 @@ Font sizes are in MUSHclient units: 12 looks like MUSHclient's 12. Without an `[
 Murmur uses the system's text editor on macOS (TextEdit unless you changed it) and the default app
 for `.xml` files elsewhere.
 
+### Notepads
+
+Plugins can open notepads (`AppendToNotepad`, `ReplaceNotepad`, ...): text windows of their own,
+for example the Aardwolf package's VI plugins. Closing one that changed offers to save it, unless
+its plugin turned that off; quitting Murmur does not ask.
+
 ### Right-click menu
 
 Right click on the text: Copy, Copy as HTML (coloured text, or its HTML source in a plain editor),
@@ -221,9 +227,10 @@ only saves plugin state in Murmur: use Add... for that.
 ## Not supported yet
 
 - Only Lua plugins run (no VBScript, no Windows DLLs).
-- The world file's own aliases, triggers, timers and macros (plugins' ones work), and a window to
-  edit them.
-- The notepad functions (`AppendToNotepad`, `ReplaceNotepad`, ...) and `PasteCommand`.
+- The world file's own aliases, triggers, timers and macros are not loaded, and aliases and
+  triggers added from the command line (`\\\AddAlias(...)`) never fire; plugins' ones work. No
+  window to edit them yet.
+- `PasteCommand`.
 - Accepted but ignored, with a one-time warning: `WindowFilter`, `WindowCreateImage`,
   `WindowTransformImage`, `WindowMergeImageAlpha`, `WindowGetImageAlpha`.
 - r2382's synthetic input bar (a multi-line command box): the layout plugin says so at start and
@@ -238,6 +245,7 @@ step 4). What changed in each release: [CHANGELOG.md](CHANGELOG.md).
 |---|---|
 | `src/main.cpp` | start-up, `murmur.ini`, test options (`--exec`, `--check`, ...) |
 | `src/MainWindow.*` | the window: menus, input line, accelerators and keypad |
+| `src/Notepad.*` | a notepad window (`AppendToNotepad`, ...) |
 | `src/OutputArea.*` | text + miniwindows, layout, hotspot mouse handling, menus |
 | `src/World.*` | lines, triggers, aliases, commands, telnet options, plugin list, world file |
 | `src/Plugin.*` | plugin XML + one Lua state per plugin |

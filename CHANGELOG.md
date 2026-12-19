@@ -4,6 +4,12 @@ What changed in Murmur, newest first.
 
 ## 2026-12-19
 
+- **Notepads**: `SendToNotepad`, `AppendToNotepad`, `ReplaceNotepad`, `GetNotepadText`,
+  `GetNotepadLength`, `GetNotepadList`, `ActivateNotepad`, `CloseNotepad`, `SaveNotepad`,
+  `NotepadSaveMethod`, `NotepadReadOnly`, `NotepadColour`, `NotepadFont`, `MoveNotepadWindow`,
+  `GetNotepadWindowPosition`, and triggers, aliases and timers that send to a notepad. Each notepad
+  is a window of its own. The Aardwolf package's VI plugins (Review Buffers, Commands To Notepad)
+  now pass the plugin test.
 - **Keypad** from the world file: the numpad keys set in MUSHclient's keypad settings (8 north,
   2 south, 5 look, ...) work, as typed commands. `keypad_enable="n"` in the world file turns them off.
   A plugin's `Accelerator` on the same key wins; `RestoreAccelerator` gives the key back to the keypad.
