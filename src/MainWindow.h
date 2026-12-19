@@ -88,6 +88,7 @@ private:
     QAction *m_copy, *m_copyHtml, *m_selectAll, *m_find, *m_findNext, *m_font, *m_bigger, *m_smaller, *m_pluginsAct, *m_saveStateAct;
     QString m_findText;
     struct Accel { QShortcut *shortcut; QString send; int sendTo; QString pluginId; };
+    bool macroGoesAhead(const QString &id, const QString &send, int sendTo);   // quit and replace-typing questions
     QMap<QString, Accel> m_accels;
     QStringList m_worldKeys;   // ids of the accelerators applyWorldKeys set   // by MUSHclient key name
     QPlainTextEdit *m_output;

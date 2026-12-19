@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include <QMessageBox>
 #include "ConfigDialog.h"
 #include "Notepad.h"
 #include "Updates.h"
@@ -582,10 +583,30 @@ void MainWindow::setAccelerator(const QString &key, const QString &send, int sen
         const Accel a = m_accels.value(id);
         Plugin *p = m_world->plugin(a.pluginId);
         if (!p) return;
+        if (a.pluginId.isEmpty() && !macroGoesAhead(id, a.send, a.sendTo)) return;
         if (a.sendTo == 10) m_world->execute(a.send);
         else if (a.sendTo == -1) pasteCommand(a.send);   // an "insert" macro
         else m_world->sendTo(p, a.sendTo, a.send, "Accelerator: " + id, QString());
     });
+}
+
+// As MUSHclient's SendMacro (Fiendish's fork, sendvw.cpp): the quit macro asks first ("Quit from Aardwolf?");
+// a macro that replaces the command line asks before it wipes out what you typed yourself
+// (CheckTyping; world option confirm_before_replacing_typing, on unless set to n)
+bool MainWindow::macroGoesAhead(const QString &id, const QString &send, int sendTo)
+{
+    QString name;
+    for (const World::Macro &m : std::as_const(m_world->macros))
+        if (World::macroKeys().contains(m.name) && World::macroAccelerator(m.name).toLower().remove(' ') == id) name = m.name;
+    if (name.isEmpty()) return true;   // a keypad key
+    if (name == "quit")
+        return QMessageBox::question(this, "Murmur", QString("Quit from %1?").arg(m_world->worldName)) == QMessageBox::Yes;
+    const QString typed = m_input->text();
+    if (sendTo != 1 || !m_input->isModified() || typed.isEmpty() || !m_world->optionOn("confirm_before_replacing_typing"))
+        return true;
+    auto cut = [](const QString &t) { return t.size() > 200 ? t.left(200) + " ..." : t; };
+    return QMessageBox::question(this, "Murmur", QString("Replace your typing of\n\n\"%1\"\n\nwith\n\n\"%2\"?").arg(cut(typed), cut(send)),
+                                 QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Ok;
 }
 
 QList<Notepad *> MainWindow::notepads() const { return findChildren<Notepad *>(QString(), Qt::FindDirectChildrenOnly); }

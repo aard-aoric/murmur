@@ -121,6 +121,7 @@ session 1 --click 110,110 "$@" --rclick 900,500 \
   --exec 'Probe_Menu_Item:aaaaaaaaaaaaaaaaaaaaaaaa' \
   --exec '\\\Simulate("\27[1;31mREDWORD\27[0m plain\n") local n = GetLinesInBufferCount() SetSelection(n, n, 1, 14) CallPlugin("04d9e64f835452b045b427a7", "CopyScript", "") print("COLCOPY", GetClipboard())' \
   --exec '\\\local db = sqlite3.open(":memory:"); db:exec("create table t(a); insert into t values (42)"); for r in db:nrows("select a from t") do print("SQLITE", r.a) end; db:close()' \
+  --exec '\\\local db = sqlite3.open_memory() db:create_function("dbl", 1, function(ctx, x) ctx:result_number(x * 2) end) db:exec("create table t(a)") local st = db:prepare("insert into t values (?)") for i = 1, 3 do st:bind_values(i) st:step() st:reset() end st:finalize() local sum = 0 for a in db:urows("select dbl(a) from t") do sum = sum + a end db = nil collectgarbage() collectgarbage() local db2 = sqlite3.open_memory() print("SQLITE2", sum, db2:close() == sqlite3.OK)' \
   --exec '\\\local n = GetInfo(224) Simulate(string.rep("wrap ", 100) .. "\n") print("ROWS", GetInfo(224) - n)' \
   --exec '\\\local l, r = GetLinesInBufferCount(), GetInfo(224) Simulate("cutgag") Note("a note") Simulate(" rest\n") print("CUTGAG", GetLinesInBufferCount() - l, GetInfo(224) - r)'
 cp "$T/test.mcl" "$T/saved1.mcl"   # session 2 writes a new one
@@ -194,6 +195,7 @@ check "state saved, back next session"     'grep -qF "PROBE count=2 imported=yes
 check "SIGTERM saves state like a quit"   'c6=$(grep -o "PROBE count=[0-9]*" "$T/client6.out" | cut -d= -f2); c7=$(grep -o "PROBE count=[0-9]*" "$T/client7.out" | cut -d= -f2); [ -n "$c6" ] && [ "$c7" = $((c6 + 1)) ]'
 check "Connection Settings port beats the world file" 'grep -qF "Connected to 127.0.0.1" "$T/client5.out" && ! grep -qF "Connection failed" "$T/client5.out"'
 check "sqlite3 (lsqlite3) works"          'has "SQLITE 42"'
+check "sqlite3: prepare/bind, a Lua SQL function, urows, garbage-collected database" 'has "SQLITE2 12 true"'
 check "miniwindow: text drawn"             'has "PROBE text width ok true"'
 check "miniwindow: pixel colour"           'has "PROBE pixel blue true"'
 check "WindowImageOp fills with an image (r2382 mapper)" 'has "PROBE imageop red true"'

@@ -49,8 +49,11 @@ static void quitOnStopSignals(QApplication &app)
     sigaction(SIGINT, &sa, nullptr);
 }
 
-// Every window Murmur opens fits on the screen: on a small screen with no window manager (the phone: Xvfb + VNC)
-// there is no title bar to move one, and the Plugins window's buttons were below the bottom edge (20 Dec).
+// For a screen with no window manager (the phone: Xvfb + VNC), where nothing moves windows or gives them focus:
+// - every window Murmur opens fits on the screen (no title bar to move one; the Plugins window's buttons were
+//   below the bottom edge, 20 Dec)
+// - when one of Murmur's windows closes and no window has the keyboard, the main window gets it back: without
+//   it Qt fires no key shortcuts (macros, keypad, plugins' Accelerator), though typing still works (20 Dec)
 class FitOnScreen : public QObject {
 public:
     using QObject::QObject;
@@ -67,6 +70,13 @@ public:
                 w->move(qBound(area.left(), g.left(), area.right() - g.width() + 1), qBound(area.top(), g.top(), area.bottom() - g.height() + 1));
             }
         }
+        if (event->type() == QEvent::Hide && w && w->isWindow() && !qobject_cast<MainWindow *>(w)
+            && (w->windowType() == Qt::Window || w->windowType() == Qt::Dialog))
+            QTimer::singleShot(0, [] {
+                if (QApplication::activeWindow()) return;
+                for (QWidget *top : QApplication::topLevelWidgets())
+                    if (auto *main = qobject_cast<MainWindow *>(top); main && main->isVisible()) main->activateWindow();
+            });
         return false;
     }
 };
@@ -217,7 +227,10 @@ int main(int argc, char *argv[])
         window.resize(wh.value(0).toInt(), wh.value(1).toInt());
     }
 
-    if (checkFile.isEmpty()) window.show();
+    if (checkFile.isEmpty()) {
+        window.show();
+        window.activateWindow();   // a screen with no window manager gives it no keyboard focus (see FitOnScreen)
+    }
     world.skipPlugins = ini.value("plugins/skip").toStringList();
     if (const QString cues = ini.value("sound/cue_file").toString(); !cues.isEmpty()) world.soundCueFile = inClient(cues);
     for (QString &s : world.skipPlugins) s = s.trimmed();

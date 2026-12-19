@@ -2,8 +2,9 @@
 
 A native client for macOS and Linux that runs the Aardwolf MUSHclient package and other
 MUSHclient plugins without Windows or Wine. It re-implements MUSHclient's Lua API in Qt 6 and C++;
-MUSHclient's own source (github.com/nickgammon/mushclient) and Fiendish's fork that the Aardwolf
-package ships (github.com/fiendish/mushclient) are the behaviour reference.
+Its behaviour reference is Fiendish's MUSHclient (github.com/fiendish/mushclient), the one the Aardwolf
+package ships; Nick Gammon's original (github.com/nickgammon/mushclient) only where the fork has no
+changes.
 
 This repository holds only Murmur itself. The plugins come from the Aardwolf MUSHclient package,
 which you download separately and import.

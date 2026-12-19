@@ -66,8 +66,6 @@ struct sdb_func {
 
     sdb *db;
     char aggregate;
-
-    sdb_func *next;
 };
 
 /* information about database */
@@ -76,9 +74,7 @@ struct sdb {
     lua_State *L;
     /* sqlite database handle */
     sqlite3 *db;
-
-    /* sql functions stack usage */
-    sdb_func *func;         /* top SQL function being called */
+    unsigned int active; /* operations that must not close the database */
 
     /* references */
     int busy_cb;        /* busy callback */
@@ -94,7 +90,42 @@ struct sdb {
 static const char *sqlite_meta      = ":sqlite3";
 static const char *sqlite_vm_meta   = ":sqlite3:vm";
 static const char *sqlite_ctx_meta  = ":sqlite3:ctx";
-static int sqlite_ctx_meta_ref;
+static const char *sqlite_vm_owners = ":sqlite3:vmowners";
+
+/* Database-owned callbacks can capture their database without preventing GC.
+   Native callbacks use a weak lookup to avoid rooting these cycles. */
+static const char *sqlite_db_refs = ":sqlite3:dbrefs";
+
+static void pushdbrefs(lua_State *L, sdb *db) {
+    lua_getfield(L, LUA_REGISTRYINDEX, sqlite_db_refs);
+    lua_pushlightuserdata(L, db);
+    lua_rawget(L, -2);
+    lua_remove(L, -2);
+}
+
+static int refdb(lua_State *L, sdb *db) {
+    int ref;
+    pushdbrefs(L, db);
+    lua_insert(L, -2);
+    ref = luaL_ref(L, -2);
+    lua_pop(L, 1);
+    return ref;
+}
+
+static void unrefdb(lua_State *L, sdb *db, int ref) {
+    pushdbrefs(L, db);
+    /* Weak entries may already be gone when a database is collected. */
+    if (lua_istable(L, -1)) luaL_unref(L, -1, ref);
+    lua_pop(L, 1);
+}
+
+static void getdbref(lua_State *L, sdb *db, int ref) {
+    pushdbrefs(L, db);
+    if (lua_istable(L, -1)) {
+        lua_rawgeti(L, -1, ref);
+        lua_remove(L, -2);
+    }
+}
 
 /*
 ** =======================================================
@@ -136,6 +167,7 @@ static void vm_push_column(lua_State *L, sqlite3_stmt *vm, int idx) {
 struct sdb_vm {
     sdb *db;                /* associated database handle */
     sqlite3_stmt *vm;       /* virtual machine */
+    unsigned int active;   /* Lua parameter lookup is using this VM */
 
     /* sqlite3_step info */
     int columns;            /* number of columns in result */
@@ -156,6 +188,26 @@ static sdb_vm *newvm(lua_State *L, sdb *db) {
     svm->has_values = 0;
     svm->vm = NULL;
     svm->temp = 0;
+    svm->active = 0;
+
+    /* A statement/row iterator can outlive the Lua variable holding its db.
+       Keep the owning userdata alive, including throughout SQL callbacks. */
+    lua_newtable(L);
+    lua_pushvalue(L, 1); /* newvm callers have the database at argument 1 */
+    lua_rawseti(L, -2, 1);
+
+    /* Weak access to the owner table lets bulk close release this reference
+       without keeping an otherwise unreachable statement or db alive. */
+    lua_getfield(L, LUA_REGISTRYINDEX, sqlite_vm_owners);
+    lua_pushlightuserdata(L, svm);
+    lua_pushvalue(L, -3);
+    lua_rawset(L, -3);
+    lua_pop(L, 1);
+#ifdef LUA_52
+    lua_setuservalue(L, -2);
+#else
+    lua_setfenv(L, -2);
+#endif
 
     /* add an entry on the database table: svm -> sql text */
     lua_pushlightuserdata(L, db);
@@ -169,21 +221,53 @@ static sdb_vm *newvm(lua_State *L, sdb *db) {
 }
 
 static int cleanupvm(lua_State *L, sdb_vm *svm) {
+    int result = SQLITE_OK;
+    int had_vm = svm->vm != NULL;
+    if (svm->active) {
+        lua_pushnumber(L, SQLITE_BUSY);
+        return 1;
+    }
     /* remove entry in database table - no harm if not present in the table */
     lua_pushlightuserdata(L, svm->db);
     lua_rawget(L, LUA_REGISTRYINDEX);
-    lua_pushlightuserdata(L, svm);
-    lua_pushnil(L);
-    lua_rawset(L, -3);
+    /* The database may already have closed and removed its tracking table. */
+    if (lua_istable(L, -1)) {
+        lua_pushlightuserdata(L, svm);
+        lua_pushnil(L);
+        lua_rawset(L, -3);
+    }
     lua_pop(L, 1);
 
     svm->columns = 0;
     svm->has_values = 0;
 
-    if (!svm->vm) return 0;
+    if (svm->vm) {
+        sqlite3_stmt *vm = svm->vm;
+        svm->vm = NULL;
+        ++svm->active;
+        ++svm->db->active;
+        result = sqlite3_finalize(vm);
+        --svm->db->active;
+        --svm->active;
+    }
 
-    lua_pushnumber(L, sqlite3_finalize(svm->vm));
-    svm->vm = NULL;
+    /* Release the owner even for bulk close and comment-only statements.
+       A closed statement retained by Lua must not retain the db's coroutine. */
+    lua_getfield(L, LUA_REGISTRYINDEX, sqlite_vm_owners);
+    lua_pushlightuserdata(L, svm);
+    lua_rawget(L, -2);
+    if (lua_istable(L, -1)) {
+        lua_pushnil(L);
+        lua_rawseti(L, -2, 1);
+    }
+    lua_pop(L, 1);
+    lua_pushlightuserdata(L, svm);
+    lua_pushnil(L);
+    lua_rawset(L, -3);
+    lua_pop(L, 1);
+
+    if (!had_vm) return 0;
+    lua_pushnumber(L, result);
     return 1;
 }
 
@@ -249,8 +333,8 @@ static int dbvm_tostring(lua_State *L) {
 
 static int dbvm_gc(lua_State *L) {
     sdb_vm *svm = lsqlite_getvm(L, 1);
-    if (svm->vm != NULL)  /* ignore closed vms */
-        cleanupvm(L, svm);
+    /* Even a comment-only statement (no SQLite VM) has saved SQL to remove. */
+    cleanupvm(L, svm);
     return 0;
 }
 
@@ -274,6 +358,7 @@ static int dbvm_finalize(lua_State *L) {
 static int dbvm_reset(lua_State *L) {
     sdb_vm *svm = lsqlite_checkvm(L, 1);
     sqlite3_reset(svm->vm);
+    svm->has_values = 0;
     lua_pushnumber(L, sqlite3_errcode(svm->db->db));
     return 1;
 }
@@ -494,6 +579,7 @@ static int dbvm_bind(lua_State *L) {
     int index = luaL_checkint(L, 2);
     int result;
 
+    if (svm->active) { lua_pushnumber(L, SQLITE_BUSY); return 1; }
     dbvm_check_bind_index(L, svm, index);
     result = dbvm_bind_index(L, vm, index, 3);
 
@@ -507,6 +593,7 @@ static int dbvm_bind_blob(lua_State *L) {
     const char *value = luaL_checkstring(L, 3);
     int len = lua_strlen(L, 3);
 
+    if (svm->active) { lua_pushnumber(L, SQLITE_BUSY); return 1; }
     lua_pushnumber(L, sqlite3_bind_blob(svm->vm, index, value, len, SQLITE_TRANSIENT));
     return 1;
 }
@@ -517,6 +604,7 @@ static int dbvm_bind_values(lua_State *L) {
     int top = lua_gettop(L);
     int result, n;
 
+    if (svm->active) { lua_pushnumber(L, SQLITE_BUSY); return 1; }
     if (top - 1 != sqlite3_bind_parameter_count(vm))
         luaL_error(L,
             "incorrect number of parameters to bind (%d given, %d to bind)",
@@ -535,7 +623,7 @@ static int dbvm_bind_values(lua_State *L) {
     return 1;
 }
 
-static int dbvm_bind_names(lua_State *L) {
+static int dbvm_bind_names_lookup(lua_State *L) {
     sdb_vm *svm = lsqlite_checkvm(L, 1);
     sqlite3_stmt *vm = svm->vm;
     int count = sqlite3_bind_parameter_count(vm);
@@ -568,6 +656,29 @@ static int dbvm_bind_names(lua_State *L) {
     return 1;
 }
 
+static int dbvm_bind_names(lua_State *L) {
+    int args = lua_gettop(L);
+    int status;
+    sdb_vm *svm;
+
+    /* __index and automatic GC can run during parameter lookup. Keep the
+       userdata rooted below the protected call, even after its arguments pop. */
+    lua_pushcfunction(L, dbvm_bind_names_lookup);
+    lua_insert(L, 1);
+    lua_pushvalue(L, 2);
+    lua_insert(L, 1);
+    svm = lsqlite_checkvm(L, 1);
+    if (svm->active) { lua_pushnumber(L, SQLITE_BUSY); return 1; }
+
+    ++svm->active;
+    ++svm->db->active;
+    status = lua_pcall(L, args, LUA_MULTRET, 0);
+    --svm->db->active;
+    --svm->active;
+    if (status) return lua_error(L);
+    return lua_gettop(L) - 1;
+}
+
 /*
 ** =======================================================
 ** Database (internal management)
@@ -585,7 +696,7 @@ static sdb *newdb (lua_State *L) {
     sdb *db = (sdb*)lua_newuserdata(L, sizeof(sdb));
     db->L = L;
     db->db = NULL;  /* database handle is currently `closed' */
-    db->func = NULL;
+    db->active = 0;
 
     db->busy_cb =
     db->busy_udata =
@@ -597,6 +708,25 @@ static sdb *newdb (lua_State *L) {
     luaL_getmetatable(L, sqlite_meta);
     lua_setmetatable(L, -2);        /* set metatable */
 
+    /* Callbacks use db->L even when the database is later used from another
+       coroutine. Keep its creating thread alive with the database, not with
+       a registry reference that would make an uncollectable db/thread cycle. */
+    lua_newtable(L);
+    lua_pushthread(L);
+    lua_rawseti(L, -2, 1);
+    lua_newtable(L);
+    lua_getfield(L, LUA_REGISTRYINDEX, sqlite_db_refs);
+    lua_pushlightuserdata(L, db);
+    lua_pushvalue(L, -3);
+    lua_rawset(L, -3);
+    lua_pop(L, 1);
+    lua_rawseti(L, -2, 2);
+#ifdef LUA_52
+    lua_setuservalue(L, -2);
+#else
+    lua_setfenv(L, -2);
+#endif
+
     /* to keep track of 'open' virtual machines */
     lua_pushlightuserdata(L, db);
     lua_newtable(L);
@@ -606,10 +736,11 @@ static sdb *newdb (lua_State *L) {
 }
 
 static int cleanupdb(lua_State *L, sdb *db) {
-    sdb_func *func;
-    sdb_func *func_next;
     int top;
     int result;
+
+    if (db->active) return SQLITE_BUSY;
+    ++db->active;
 
     /* free associated virtual machines */
     lua_pushlightuserdata(L, db);
@@ -634,28 +765,23 @@ static int cleanupdb(lua_State *L, sdb *db) {
     lua_rawset(L, LUA_REGISTRYINDEX);
 
     /* 'free' all references */
-    luaL_unref(L, LUA_REGISTRYINDEX, db->busy_cb);
-    luaL_unref(L, LUA_REGISTRYINDEX, db->busy_udata);
-    luaL_unref(L, LUA_REGISTRYINDEX, db->progress_cb);
-    luaL_unref(L, LUA_REGISTRYINDEX, db->progress_udata);
-    luaL_unref(L, LUA_REGISTRYINDEX, db->trace_cb);
-    luaL_unref(L, LUA_REGISTRYINDEX, db->trace_udata);
+    unrefdb(L, db, db->busy_cb);
+    unrefdb(L, db, db->busy_udata);
+    unrefdb(L, db, db->progress_cb);
+    unrefdb(L, db, db->progress_udata);
+    unrefdb(L, db, db->trace_cb);
+    unrefdb(L, db, db->trace_udata);
 
     /* close database */
     result = sqlite3_close(db->db);
+    --db->active;
     db->db = NULL;
+    lua_getfield(L, LUA_REGISTRYINDEX, sqlite_db_refs);
+    lua_pushlightuserdata(L, db);
+    lua_pushnil(L);
+    lua_rawset(L, -3);
+    lua_pop(L, 1);
 
-    /* free associated memory with created functions */
-    func = db->func;
-    while (func) {
-        func_next = func->next;
-        luaL_unref(L, LUA_REGISTRYINDEX, func->fn_step);
-        luaL_unref(L, LUA_REGISTRYINDEX, func->fn_finalize);
-        luaL_unref(L, LUA_REGISTRYINDEX, func->udata);
-        free(func);
-        func = func_next;
-    }
-    db->func = NULL;
     return result;
 }
 
@@ -684,7 +810,8 @@ typedef struct {
 
 static lcontext *lsqlite_make_context(lua_State *L) {
     lcontext *ctx = (lcontext*)lua_newuserdata(L, sizeof(lcontext));
-    lua_rawgeti(L, LUA_REGISTRYINDEX, sqlite_ctx_meta_ref);
+    /* Registry reference numbers belong to one Lua state, not the process. */
+    luaL_getmetatable(L, sqlite_ctx_meta);
     lua_setmetatable(L, -2);
     ctx->ctx = NULL;
     ctx->ud = LUA_NOREF;
@@ -724,7 +851,7 @@ static void lcontext_check_aggregate(lua_State *L, lcontext *ctx) {
 static int lcontext_user_data(lua_State *L) {
     lcontext *ctx = lsqlite_checkcontext(L, 1);
     sdb_func *func = (sdb_func*)sqlite3_user_data(ctx->ctx);
-    lua_rawgeti(L, LUA_REGISTRYINDEX, func->udata);
+    getdbref(L, func->db, func->udata);
     return 1;
 }
 
@@ -933,10 +1060,14 @@ static void db_sql_normal_function(sqlite3_context *context, int argc, sqlite3_v
     /* ensure there is enough space in the stack */
     lua_checkstack(L, argc + 3);
 
-    lua_rawgeti(L, LUA_REGISTRYINDEX, func->fn_step);   /* function to call */
+    getdbref(L, func->db, func->fn_step);   /* function to call */
 
     if (!func->aggregate) {
         ctx = lsqlite_make_context(L); /* push context - used to set results */
+        /* The callback can drop its argument and run GC. Retain a separate
+           stack reference until we have invalidated ctx after lua_pcall. */
+        lua_pushvalue(L, -1);
+        lua_insert(L, top + 1);
     }
     else {
         /* reuse context userdata value */
@@ -988,7 +1119,7 @@ static void db_sql_finalize_function(sqlite3_context *context) {
     lcontext *ctx;
     int top = lua_gettop(L);
 
-    lua_rawgeti(L, LUA_REGISTRYINDEX, func->fn_finalize);   /* function to call */
+    getdbref(L, func->db, func->fn_finalize);   /* function to call */
 
     /* i think it is OK to use assume that using a light user data
     ** as an entry on LUA REGISTRY table will be unique */
@@ -1037,6 +1168,15 @@ static void db_sql_finalize_function(sqlite3_context *context) {
 ** Params of step: context, params
 ** Params of finalize: context
 */
+static void db_free_function(void *data) {
+    sdb_func *func = (sdb_func*)data;
+    lua_State *L = func->db->L;
+    unrefdb(L, func->db, func->fn_step);
+    unrefdb(L, func->db, func->fn_finalize);
+    unrefdb(L, func->db, func->udata);
+    free(func);
+}
+
 static int db_register_function(lua_State *L, int aggregate) {
     sdb *db = lsqlite_checkdb(L, 1);
     const char *name;
@@ -1058,40 +1198,38 @@ static int db_register_function(lua_State *L, int aggregate) {
         luaL_error(L, "out of memory");
     }
 
-    result = sqlite3_create_function(
+    func->db = db;
+    func->aggregate = aggregate;
+    func->fn_step = func->fn_finalize = func->udata = LUA_NOREF;
+
+    /* SQLite releases replaced functions immediately, and also owns cleanup
+       on registration failure and database close. A database-owned list kept
+       every replaced callback and its Lua userdata alive until close. */
+    result = sqlite3_create_function_v2(
         db->db, name, args, SQLITE_UTF8, func,
         aggregate ? NULL : db_sql_normal_function,
         aggregate ? db_sql_normal_function : NULL,
-        aggregate ? db_sql_finalize_function : NULL
+        aggregate ? db_sql_finalize_function : NULL,
+        db_free_function
     );
 
     if (result == SQLITE_OK) {
         /* safety measures for userdata field to be present in the stack */
         lua_settop(L, 5 + aggregate);
 
-        /* save registered function in db function list */
-        func->db = db;
-        func->aggregate = aggregate;
-        func->next = db->func;
-        db->func = func;
-
-        /* save the setp/normal function callback */
+        /* save the step/normal function callback */
         lua_pushvalue(L, 4);
-        func->fn_step = luaL_ref(L, LUA_REGISTRYINDEX);
+        func->fn_step = refdb(L, db);
         /* save user data */
         lua_pushvalue(L, 5+aggregate);
-        func->udata = luaL_ref(L, LUA_REGISTRYINDEX);
+        func->udata = refdb(L, db);
 
         if (aggregate) {
             lua_pushvalue(L, 5);
-            func->fn_finalize = luaL_ref(L, LUA_REGISTRYINDEX);
+            func->fn_finalize = refdb(L, db);
         }
         else
             func->fn_finalize = LUA_NOREF;
-    }
-    else {
-        /* free allocated memory */
-        free(func);
     }
 
     lua_pushboolean(L, result == SQLITE_OK ? 1 : 0);
@@ -1111,6 +1249,7 @@ static int db_create_aggregate(lua_State *L) {
 
 typedef struct {
     lua_State *L;
+    sdb *db;
     int ref;
 } scc;
 
@@ -1118,7 +1257,7 @@ static int collwrapper(scc *co,int l1,const void *p1,
                         int l2,const void *p2) {
     int res=0;
     lua_State *L=co->L;
-    lua_rawgeti(L,LUA_REGISTRYINDEX,co->ref);
+    getdbref(L,co->db,co->ref);
     lua_pushlstring(L,p1,l1);
     lua_pushlstring(L,p2,l2);
     if (lua_pcall(L,2,1,0)==0) res=(int)lua_tonumber(L,-1);
@@ -1128,7 +1267,7 @@ static int collwrapper(scc *co,int l1,const void *p1,
 
 static void collfree(scc *co) {
     if (co) {
-        luaL_unref(co->L,LUA_REGISTRYINDEX,co->ref);
+        unrefdb(co->L,co->db,co->ref);
         free(co);
     }
 }
@@ -1137,6 +1276,7 @@ static int db_create_collation(lua_State *L) {
     sdb *db=lsqlite_checkdb(L,1);
     const char *collname=luaL_checkstring(L,2);
     scc *co=NULL;
+    int result;
     int (*collfunc)(scc *,int,const void *,int,const void *)=NULL;
     lua_settop(L,3); /* default args to nil, and exclude extras */
     if (lua_isfunction(L,3)) collfunc=collwrapper;
@@ -1146,16 +1286,22 @@ static int db_create_collation(lua_State *L) {
         co=(scc *)malloc(sizeof(scc)); /* userdata is a no-no as it
                                           will be garbage-collected */
         if (co) {
-            co->L=L;
+            /* Use the database's anchored thread. The registering coroutine
+               may finish and be collected while the collation is still used. */
+            co->L=db->L;
+            co->db=db;
             /* lua_settop(L,3) above means we don't need: lua_pushvalue(L,3); */
-            co->ref=luaL_ref(L,LUA_REGISTRYINDEX);
+            co->ref=refdb(L,db);
         }
         else luaL_error(L,"create_collation: could not allocate callback");
     }
-    sqlite3_create_collation_v2(db->db, collname, SQLITE_UTF8,
+    result = sqlite3_create_collation_v2(db->db, collname, SQLITE_UTF8,
         (void *)co,
         (int(*)(void*,int,const void*,int,const void*))collfunc,
         (void(*)(void*))collfree);
+    /* Unlike create_function_v2, SQLite does not call the destructor when
+       collation registration fails (for example, with active statements). */
+    if (result != SQLITE_OK) collfree(co);
     return 0;
 }
 
@@ -1172,8 +1318,8 @@ static void db_trace_callback(void *user, const char *sql) {
     int top = lua_gettop(L);
 
     /* setup lua callback call */
-    lua_rawgeti(L, LUA_REGISTRYINDEX, db->trace_cb);    /* get callback */
-    lua_rawgeti(L, LUA_REGISTRYINDEX, db->trace_udata); /* get callback user data */
+    getdbref(L, db, db->trace_cb);    /* get callback */
+    getdbref(L, db, db->trace_udata); /* get callback user data */
     lua_pushstring(L, sql); /* traced sql statement */
 
     /* call lua function */
@@ -1187,8 +1333,8 @@ static int db_trace(lua_State *L) {
     sdb *db = lsqlite_checkdb(L, 1);
 
     if (lua_gettop(L) < 2 || lua_isnil(L, 2)) {
-        luaL_unref(L, LUA_REGISTRYINDEX, db->trace_cb);
-        luaL_unref(L, LUA_REGISTRYINDEX, db->trace_udata);
+        unrefdb(L, db, db->trace_cb);
+        unrefdb(L, db, db->trace_udata);
 
         db->trace_cb =
         db->trace_udata = LUA_NOREF;
@@ -1202,11 +1348,11 @@ static int db_trace(lua_State *L) {
         /* make sure we have an userdata field (even if nil) */
         lua_settop(L, 3);
 
-        luaL_unref(L, LUA_REGISTRYINDEX, db->trace_cb);
-        luaL_unref(L, LUA_REGISTRYINDEX, db->trace_udata);
+        unrefdb(L, db, db->trace_cb);
+        unrefdb(L, db, db->trace_udata);
 
-        db->trace_udata = luaL_ref(L, LUA_REGISTRYINDEX);
-        db->trace_cb = luaL_ref(L, LUA_REGISTRYINDEX);
+        db->trace_udata = refdb(L, db);
+        db->trace_cb = refdb(L, db);
 
         /* set busy handler */
         sqlite3_trace(db->db, db_trace_callback, db);
@@ -1232,8 +1378,8 @@ static int db_progress_callback(void *user) {
     lua_State *L = db->L;
     int top = lua_gettop(L);
 
-    lua_rawgeti(L, LUA_REGISTRYINDEX, db->progress_cb);
-    lua_rawgeti(L, LUA_REGISTRYINDEX, db->progress_udata);
+    getdbref(L, db, db->progress_cb);
+    getdbref(L, db, db->progress_udata);
 
     /* call lua function */
     if (!lua_pcall(L, 1, 1, 0))
@@ -1247,8 +1393,8 @@ static int db_progress_handler(lua_State *L) {
     sdb *db = lsqlite_checkdb(L, 1);
 
     if (lua_gettop(L) < 2 || lua_isnil(L, 2)) {
-        luaL_unref(L, LUA_REGISTRYINDEX, db->progress_cb);
-        luaL_unref(L, LUA_REGISTRYINDEX, db->progress_udata);
+        unrefdb(L, db, db->progress_cb);
+        unrefdb(L, db, db->progress_udata);
 
         db->progress_cb =
         db->progress_udata = LUA_NOREF;
@@ -1263,11 +1409,11 @@ static int db_progress_handler(lua_State *L) {
         /* make sure we have an userdata field (even if nil) */
         lua_settop(L, 4);
 
-        luaL_unref(L, LUA_REGISTRYINDEX, db->progress_cb);
-        luaL_unref(L, LUA_REGISTRYINDEX, db->progress_udata);
+        unrefdb(L, db, db->progress_cb);
+        unrefdb(L, db, db->progress_udata);
 
-        db->progress_udata = luaL_ref(L, LUA_REGISTRYINDEX);
-        db->progress_cb = luaL_ref(L, LUA_REGISTRYINDEX);
+        db->progress_udata = refdb(L, db);
+        db->progress_cb = refdb(L, db);
 
         /* set progress callback */
         sqlite3_progress_handler(db->db, nop, db_progress_callback, db);
@@ -1300,8 +1446,8 @@ static int db_busy_callback(void *user, int tries) {
     lua_State *L = db->L;
     int top = lua_gettop(L);
 
-    lua_rawgeti(L, LUA_REGISTRYINDEX, db->busy_cb);
-    lua_rawgeti(L, LUA_REGISTRYINDEX, db->busy_udata);
+    getdbref(L, db, db->busy_cb);
+    getdbref(L, db, db->busy_udata);
     lua_pushnumber(L, tries);
 
     /* call lua function */
@@ -1316,8 +1462,8 @@ static int db_busy_handler(lua_State *L) {
     sdb *db = lsqlite_checkdb(L, 1);
 
     if (lua_gettop(L) < 2 || lua_isnil(L, 2)) {
-        luaL_unref(L, LUA_REGISTRYINDEX, db->busy_cb);
-        luaL_unref(L, LUA_REGISTRYINDEX, db->busy_udata);
+        unrefdb(L, db, db->busy_cb);
+        unrefdb(L, db, db->busy_udata);
 
         db->busy_cb =
         db->busy_udata = LUA_NOREF;
@@ -1330,11 +1476,11 @@ static int db_busy_handler(lua_State *L) {
         /* make sure we have an userdata field (even if nil) */
         lua_settop(L, 3);
 
-        luaL_unref(L, LUA_REGISTRYINDEX, db->busy_cb);
-        luaL_unref(L, LUA_REGISTRYINDEX, db->busy_udata);
+        unrefdb(L, db, db->busy_cb);
+        unrefdb(L, db, db->busy_udata);
 
-        db->busy_udata = luaL_ref(L, LUA_REGISTRYINDEX);
-        db->busy_cb = luaL_ref(L, LUA_REGISTRYINDEX);
+        db->busy_udata = refdb(L, db);
+        db->busy_cb = refdb(L, db);
 
         /* set busy handler */
         sqlite3_busy_handler(db->db, db_busy_callback, db);
@@ -1350,8 +1496,8 @@ static int db_busy_timeout(lua_State *L) {
 
     /* if there was a timeout callback registered, it is now
     ** invalid/useless. free any references we may have */
-    luaL_unref(L, LUA_REGISTRYINDEX, db->busy_cb);
-    luaL_unref(L, LUA_REGISTRYINDEX, db->busy_udata);
+    unrefdb(L, db, db->busy_cb);
+    unrefdb(L, db, db->busy_udata);
     db->busy_cb =
     db->busy_udata = LUA_NOREF;
 
@@ -1456,6 +1602,9 @@ static int db_prepare(lua_State *L) {
         return 2;
     }
 
+    /* Empty/comment-only SQL produces a closed statement, not an owner. */
+    if (!svm->vm) cleanupvm(L, svm);
+
     /* vm already in the stack */
     lua_pushstring(L, sqltail);
     return 2;
@@ -1500,10 +1649,10 @@ static int db_do_next_row(lua_State *L, int packed) {
     }
 
     if (svm->temp) {
-        /* finalize and check for errors */
-        result = sqlite3_finalize(vm);
-        svm->vm = NULL;
-        cleanupvm(L, svm);
+        /* Allow cleanup while the outer guard keeps the database alive. */
+        --svm->active;
+        result = cleanupvm(L, svm) ? (int)lua_tonumber(L, -1) : SQLITE_OK;
+        ++svm->active;
     }
     else if (result == SQLITE_DONE) {
         result = sqlite3_reset(vm);
@@ -1516,16 +1665,27 @@ static int db_do_next_row(lua_State *L, int packed) {
     return 0;
 }
 
+static int protected_vm_call(lua_State *L, lua_CFunction worker, int exclusive);
+static int db_next_row_worker(lua_State *L) { return db_do_next_row(L, 0); }
+static int db_next_packed_row_worker(lua_State *L) { return db_do_next_row(L, 1); }
+static int db_next_named_row_worker(lua_State *L) { return db_do_next_row(L, 2); }
+
 static int db_next_row(lua_State *L) {
-    return db_do_next_row(L, 0);
+    sdb_vm *svm = lsqlite_checkvm(L, 1);
+    if (svm->active) return luaL_error(L, "attempt to use busy sqlite virtual machine");
+    return protected_vm_call(L, db_next_row_worker, 1);
 }
 
 static int db_next_packed_row(lua_State *L) {
-    return db_do_next_row(L, 1);
+    sdb_vm *svm = lsqlite_checkvm(L, 1);
+    if (svm->active) return luaL_error(L, "attempt to use busy sqlite virtual machine");
+    return protected_vm_call(L, db_next_packed_row_worker, 1);
 }
 
 static int db_next_named_row(lua_State *L) {
-    return db_do_next_row(L, 2);
+    sdb_vm *svm = lsqlite_checkvm(L, 1);
+    if (svm->active) return luaL_error(L, "attempt to use busy sqlite virtual machine");
+    return protected_vm_call(L, db_next_named_row_worker, 1);
 }
 
 static int dbvm_do_rows(lua_State *L, int(*f)(lua_State *)) {
@@ -1595,7 +1755,24 @@ static int db_tostring(lua_State *L) {
 
 static int db_close(lua_State *L) {
     sdb *db = lsqlite_checkdb(L, 1);
-    lua_pushnumber(L, cleanupdb(L, db));
+    int result = cleanupdb(L, db);
+    if (result != SQLITE_OK) {
+        lua_pushnumber(L, result);
+        return 1;
+    }
+    /* All native callbacks have been released; a closed userdata need not
+       retain its creating coroutine (and that coroutine's remaining locals). */
+#ifdef LUA_52
+    lua_getuservalue(L, 1);
+#else
+    lua_getfenv(L, 1);
+#endif
+    lua_pushnil(L);
+    lua_rawseti(L, -2, 1);
+    lua_pushnil(L);
+    lua_rawseti(L, -2, 2);
+    lua_pop(L, 1);
+    lua_pushnumber(L, result);
     return 1;
 }
 
@@ -1603,25 +1780,31 @@ static int db_close_vm(lua_State *L) {
     sdb *db = lsqlite_checkdb(L, 1);
     /* cleanup temporary only tables? */
     int temp = lua_toboolean(L, 2);
+    int table_index;
+
+    if (db->active) { lua_pushnumber(L, SQLITE_BUSY); return 1; }
+    ++db->active;
 
     /* free associated virtual machines */
     lua_pushlightuserdata(L, db);
     lua_rawget(L, LUA_REGISTRYINDEX);
+    table_index = lua_gettop(L);
 
     /* close all used handles */
     lua_pushnil(L);
     while (lua_next(L, -2)) {
         sdb_vm *svm = lua_touserdata(L, -2); /* key: vm; val: sql text */
 
-        if ((!temp || svm->temp) && svm->vm)
-        {
-            sqlite3_finalize(svm->vm);
-            svm->vm = NULL;
-        }
+        /* Finalization must also remove the saved SQL and raw userdata key;
+           otherwise closed/collected statements remain in this registry. */
+        if (!temp || svm->temp)
+            cleanupvm(L, svm);
 
-        /* leave key in the stack */
-        lua_pop(L, 1);
+        /* Leave the current key for lua_next, dropping the SQL and any
+           finalization result. Deleting the current entry is permitted. */
+        lua_settop(L, table_index + 1);
     }
+    --db->active;
     return 0;
 }
 
@@ -1740,6 +1923,88 @@ static const struct {
 
 /* ======================================================= */
 
+/* Keep both owners rooted across callbacks. pcall lets us restore activity
+   counters when a worker raises a Lua error. */
+static int protected_vm_call(lua_State *L, lua_CFunction worker, int exclusive) {
+    int args = lua_gettop(L), status;
+    sdb_vm *svm;
+    sdb *db;
+    lua_pushcfunction(L, worker);
+    lua_insert(L, 1);
+    lua_pushvalue(L, 2);
+    lua_insert(L, 1);
+    svm = lsqlite_checkvm(L, 1);
+    if (exclusive && svm->active) {
+        lua_pushnumber(L, SQLITE_BUSY);
+        return 1;
+    }
+    db = svm->db;
+    /* A completed temporary iterator releases its owner inside the worker. */
+#ifdef LUA_52
+    lua_getuservalue(L, 1);
+#else
+    lua_getfenv(L, 1);
+#endif
+    lua_rawgeti(L, -1, 1);
+    lua_remove(L, -2);
+    lua_insert(L, 1);
+    ++svm->active;
+    ++db->active;
+    status = lua_pcall(L, args, LUA_MULTRET, 0);
+    --db->active;
+    --svm->active;
+    if (status) return lua_error(L);
+    return lua_gettop(L) - 2;
+}
+
+static int protected_db_call(lua_State *L, lua_CFunction worker) {
+    int args = lua_gettop(L), status;
+    sdb *db;
+    lua_pushcfunction(L, worker);
+    lua_insert(L, 1);
+    lua_pushvalue(L, 2);
+    lua_insert(L, 1);
+    db = lsqlite_checkdb(L, 1);
+    ++db->active;
+    status = lua_pcall(L, args, LUA_MULTRET, 0);
+    --db->active;
+    if (status) return lua_error(L);
+    return lua_gettop(L) - 1;
+}
+
+#define VM_READ(name) static int guarded_##name(lua_State *L) { return protected_vm_call(L, name, 0); }
+#define VM_WRITE(name) static int guarded_##name(lua_State *L) { return protected_vm_call(L, name, 1); }
+#define DB_CALL(name) static int guarded_##name(lua_State *L) { return protected_db_call(L, name); }
+VM_WRITE(dbvm_step)
+VM_WRITE(dbvm_reset)
+VM_READ(dbvm_get_value)
+VM_READ(dbvm_get_values)
+VM_READ(dbvm_get_name)
+VM_READ(dbvm_get_names)
+VM_READ(dbvm_get_type)
+VM_READ(dbvm_get_types)
+VM_READ(dbvm_get_uvalues)
+VM_READ(dbvm_get_unames)
+VM_READ(dbvm_get_utypes)
+VM_READ(dbvm_get_named_values)
+VM_READ(dbvm_get_named_types)
+VM_READ(dbvm_bind_parameter_name)
+DB_CALL(db_create_function)
+DB_CALL(db_create_aggregate)
+DB_CALL(db_create_collation)
+DB_CALL(db_trace)
+DB_CALL(db_progress_handler)
+DB_CALL(db_busy_handler)
+DB_CALL(db_errmsg)
+DB_CALL(db_exec)
+DB_CALL(db_prepare)
+DB_CALL(db_rows)
+DB_CALL(db_nrows)
+DB_CALL(db_urows)
+#undef VM_READ
+#undef VM_WRITE
+#undef DB_CALL
+
 static const luaL_Reg dblib[] = {
     {"isopen",              db_isopen               },
     {"last_insert_rowid",   db_last_insert_rowid    },
@@ -1747,26 +2012,26 @@ static const luaL_Reg dblib[] = {
     {"total_changes",       db_total_changes        },
     {"errcode",             db_errcode              },
     {"error_code",          db_errcode              },
-    {"errmsg",              db_errmsg               },
-    {"error_message",       db_errmsg               },
+    {"errmsg",              guarded_db_errmsg                },
+    {"error_message",       guarded_db_errmsg                },
     {"interrupt",           db_interrupt            },
 
-    {"create_function",     db_create_function      },
-    {"create_aggregate",    db_create_aggregate     },
-    {"create_collation",    db_create_collation     },
+    {"create_function",     guarded_db_create_function       },
+    {"create_aggregate",    guarded_db_create_aggregate      },
+    {"create_collation",    guarded_db_create_collation      },
 
-    {"trace",               db_trace                },
-    {"progress_handler",    db_progress_handler     },
+    {"trace",               guarded_db_trace                 },
+    {"progress_handler",    guarded_db_progress_handler      },
     {"busy_timeout",        db_busy_timeout         },
-    {"busy_handler",        db_busy_handler         },
+    {"busy_handler",        guarded_db_busy_handler          },
 
-    {"prepare",             db_prepare              },
-    {"rows",                db_rows                 },
-    {"urows",               db_urows                },
-    {"nrows",               db_nrows                },
+    {"prepare",             guarded_db_prepare               },
+    {"rows",                guarded_db_rows                  },
+    {"urows",               guarded_db_urows                 },
+    {"nrows",               guarded_db_nrows                 },
 
-    {"exec",                db_exec                 },
-    {"execute",             db_exec                 },
+    {"exec",                guarded_db_exec                  },
+    {"execute",             guarded_db_exec                  },
     {"close",               db_close                },
     {"close_vm",            db_close_vm             },
 
@@ -1779,8 +2044,8 @@ static const luaL_Reg dblib[] = {
 static const luaL_Reg vmlib[] = {
     {"isopen",              dbvm_isopen             },
 
-    {"step",                dbvm_step               },
-    {"reset",               dbvm_reset              },
+    {"step",                guarded_dbvm_step                },
+    {"reset",               guarded_dbvm_reset               },
     {"finalize",            dbvm_finalize           },
 
     {"columns",             dbvm_columns            },
@@ -1790,31 +2055,31 @@ static const luaL_Reg vmlib[] = {
     {"bind_names",          dbvm_bind_names         },
     {"bind_blob",           dbvm_bind_blob          },
     {"bind_parameter_count",dbvm_bind_parameter_count},
-    {"bind_parameter_name", dbvm_bind_parameter_name},
+    {"bind_parameter_name", guarded_dbvm_bind_parameter_name },
 
-    {"get_value",           dbvm_get_value          },
-    {"get_values",          dbvm_get_values         },
-    {"get_name",            dbvm_get_name           },
-    {"get_names",           dbvm_get_names          },
-    {"get_type",            dbvm_get_type           },
-    {"get_types",           dbvm_get_types          },
-    {"get_uvalues",         dbvm_get_uvalues        },
-    {"get_unames",          dbvm_get_unames         },
-    {"get_utypes",          dbvm_get_utypes         },
+    {"get_value",           guarded_dbvm_get_value           },
+    {"get_values",          guarded_dbvm_get_values          },
+    {"get_name",            guarded_dbvm_get_name            },
+    {"get_names",           guarded_dbvm_get_names           },
+    {"get_type",            guarded_dbvm_get_type            },
+    {"get_types",           guarded_dbvm_get_types           },
+    {"get_uvalues",         guarded_dbvm_get_uvalues         },
+    {"get_unames",          guarded_dbvm_get_unames          },
+    {"get_utypes",          guarded_dbvm_get_utypes          },
 
-    {"get_named_values",    dbvm_get_named_values   },
-    {"get_named_types",     dbvm_get_named_types    },
+    {"get_named_values",    guarded_dbvm_get_named_values    },
+    {"get_named_types",     guarded_dbvm_get_named_types     },
 
     {"rows",                dbvm_rows               },
     {"urows",               dbvm_urows              },
     {"nrows",               dbvm_nrows              },
 
     /* compatibility names (added by request) */
-    {"idata",               dbvm_get_values         },
-    {"inames",              dbvm_get_names          },
-    {"itypes",              dbvm_get_types          },
-    {"data",                dbvm_get_named_values   },
-    {"type",                dbvm_get_named_types    },
+    {"idata",               guarded_dbvm_get_values          },
+    {"inames",              guarded_dbvm_get_names           },
+    {"itypes",              guarded_dbvm_get_types           },
+    {"data",                guarded_dbvm_get_named_values    },
+    {"type",                guarded_dbvm_get_named_types     },
 
     {"__tostring",          dbvm_tostring           },
     {"__gc",                dbvm_gc                 },
@@ -1869,12 +2134,35 @@ static void create_meta(lua_State *L, const char *name, const luaL_Reg *lib) {
 }
 
 LUALIB_API int luaopen_lsqlite3(lua_State *L) {
+    lua_getfield(L, LUA_REGISTRYINDEX, sqlite_db_refs);
+    if (lua_isnil(L, -1)) {
+        lua_pop(L, 1);
+        lua_newtable(L);
+        lua_newtable(L);
+        lua_pushliteral(L, "v");
+        lua_setfield(L, -2, "__mode");
+        lua_setmetatable(L, -2);
+        lua_pushvalue(L, -1);
+        lua_setfield(L, LUA_REGISTRYINDEX, sqlite_db_refs);
+    }
+    lua_pop(L, 1);
+    /* Preserve this table if the library is initialized again in one state. */
+    lua_getfield(L, LUA_REGISTRYINDEX, sqlite_vm_owners);
+    if (lua_isnil(L, -1)) {
+        lua_pop(L, 1);
+        lua_newtable(L);
+        lua_newtable(L);
+        lua_pushliteral(L, "v");
+        lua_setfield(L, -2, "__mode");
+        lua_setmetatable(L, -2);
+        lua_pushvalue(L, -1);
+        lua_setfield(L, LUA_REGISTRYINDEX, sqlite_vm_owners);
+    }
+    lua_pop(L, 1);
+
     create_meta(L, sqlite_meta, dblib);
     create_meta(L, sqlite_vm_meta, vmlib);
     create_meta(L, sqlite_ctx_meta, ctxlib);
-
-    luaL_getmetatable(L, sqlite_ctx_meta);
-    sqlite_ctx_meta_ref = luaL_ref(L, LUA_REGISTRYINDEX);
 
     /* register (local) sqlite metatable */
     luaL_register(L, "sqlite3", sqlitelib);

@@ -3,6 +3,19 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.8.1 - 2026-12-20
+
+Checked against Fiendish's MUSHclient, the one the Aardwolf package ships:
+- **lsqlite3** is now the fork's copy (newer than the one from Nick Gammon's repository it had).
+- **Shift+Ctrl+Q** (the quit macro) asks "Quit from Aardwolf?" first, as MUSHclient does.
+- **A macro that replaces the command line asks first** when you typed something yourself ("Replace
+  your typing of ... with ...?", Cancel by default), as MUSHclient's world option
+  `confirm_before_replacing_typing` does (on unless set to `n`).
+- **Key shortcuts work on a screen with no window manager** (Xvfb + VNC, the phone): the main window
+  gets the keyboard when Murmur starts and again when one of its windows closes. Before, macros, the
+  numpad and plugins' `Accelerator` keys did nothing there, though typing worked.
+- The README names Fiendish's fork as Murmur's reference.
+
 ## 0.8.0 - 2026-12-20
 
 - **Named macros on MUSHclient's keys**: Ctrl+L look, Ctrl+T take, Ctrl+W whisper, Shift+Ctrl+N / S /
