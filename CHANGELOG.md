@@ -4,6 +4,18 @@ What changed in Murmur, newest first.
 
 ## 2026-12-19
 
+- **Configure > Keys...**: the numpad keys' commands, with and without Ctrl, Keypad on/off, and the
+  keys plugins use. **Configure > Connecting...**: the auto-login (character, password, login
+  method, text after logging in). Both saved into the world file. `SetAlphaOption("player", ...)`
+  and the other login options now take effect and are saved too.
+- **Check for Updates...** (the Murmur menu on macOS, Help on Linux): asks GitHub what is new,
+  lists it and offers to get it with `git pull --ff-only` (never overwrites your own changes);
+  Murmur rebuilds itself when it starts again. Only when you click it.
+- **Configure > Aliases... / Triggers... / Timers...**: the Configuration window for the world's own
+  items: list, On checkbox, form, New, Delete, Save (into the world file at once). A **Test** box
+  on the Aliases tab shows what a command would fire and send without sending it; on the Triggers
+  tab it runs a line through the triggers as if the MUD sent it. `DoCommand("ConfigureAliases")`,
+  `"ConfigureTriggers"`, `"ConfigureTimers"`, `"TestTrigger"` open it.
 - **The world's own aliases, triggers, timers and variables are saved** into the world file, as
   MUSHclient saves them: on quit, `Save("")` and Plugins > Save Plugin State. Only their four
   sections are rewritten, only when something changed; the rest of the file stays byte for byte.

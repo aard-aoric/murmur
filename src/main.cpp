@@ -1,7 +1,9 @@
 // Murmur: a native macOS and Linux client that runs MUSHclient plugins.
 // The working directory is the client directory (GetInfo(66)), like MUSHclient's install folder:
 // it holds murmur.ini, the lua/ folder and state/ (saved plugin state).
+#include "ConfigDialog.h"
 #include "MainWindow.h"
+#include "Updates.h"
 #include "Plugin.h"
 #include "PluginCheck.h"
 #include "World.h"
@@ -152,6 +154,32 @@ int main(int argc, char *argv[])
         });
         clickDelay += 500;
     }
+
+    // --config Tab:text (tests): the Configuration window's test on that tab (Aliases, Triggers; Timers has none),
+    // 2 s after start; prints CONFIGTEST and what it shows. With MURMUR_SNAPSHOT=file.png, a picture
+    // of the window goes to file-config.png.
+    for (int i = 0; i + 1 < args.size(); ++i) {
+        if (args[i] != "--config") continue;
+        const QString tab = args[i + 1].section(':', 0, 0), text = args[i + 1].section(':', 1);
+        QTimer::singleShot(2000, &window, [&window, tab, text] {
+            const QString shown = window.configDialog()->runTest(
+                tab == "Triggers" ? ConfigDialog::Triggers : tab == "Timers" ? ConfigDialog::Timers
+                : tab == "Keys" ? ConfigDialog::Keys : tab == "Connecting" ? ConfigDialog::Connecting : ConfigDialog::Aliases, text);
+            std::printf("CONFIGTEST %s\n", qPrintable(QString(shown).replace('\n', '|')));
+            const QString snapshot = qEnvironmentVariable("MURMUR_SNAPSHOT");
+            if (!snapshot.isEmpty()) window.configDialog()->grab().save(QString(snapshot).replace(".png", "-config.png"));
+            std::fflush(stdout);
+        });
+    }
+
+    // --check-updates (tests): Check for Updates 1 s after start, its answer printed as UPDATES ...
+    if (args.contains("--check-updates"))
+        QTimer::singleShot(1000, &window, [&window] {
+            Updates::check(&window, [](const QString &text) {
+                std::printf("UPDATES %s\n", qPrintable(QString(text).replace('\n', '|')));
+                std::fflush(stdout);
+            });
+        });
 
     // --size WxH (tests): a fixed window size, whatever the screen or window.ini says
     const int sizeAt = int(args.indexOf("--size"));

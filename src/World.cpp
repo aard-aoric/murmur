@@ -101,8 +101,18 @@ bool World::connectToMud()
 
 // ---------------------------------------------------------------- world file
 
+const QStringList &World::keypadKeys()
+{
+    static const QStringList keys = [] {
+        QStringList k{"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "/", "*", "-", "+"};
+        for (int i = 0; i < 15; ++i) k << "Ctrl+" + k[i];
+        return k;
+    }();
+    return keys;
+}
+
 // MUSHclient keypad key names ("8", "Ctrl+.", "Ctrl++") as Accelerator names ("Numpad8", "Ctrl+Decimal", "Ctrl+Add")
-static QString keypadKey(QString name)
+QString World::keypadAccelerator(QString name)
 {
     const bool ctrl = name.startsWith("Ctrl+");
     if (ctrl) name = name.mid(5);
@@ -132,22 +142,17 @@ bool World::loadWorldFile(const QString &path, QString *error)
             worldName = a.value("name").toString();
             host = a.value("site").toString();
             port = quint16(a.value("port").toUInt());
-            player = a.value("player").toString();
-            password = a.value("password").toString();
-            if (a.value("password_base64").toString() == "y")
-                password = QString::fromUtf8(QByteArray::fromBase64(password.toLatin1()));
-            connectMethod = a.value("connect_method").toInt();
             if (a.hasAttribute("display_my_input")) echoInput = a.value("display_my_input").toString() == "y";
         } else if (xml.name() == u"connect_text") {
             connectText = xml.readElementText();
-        } else if (xml.name() == u"keypad") {   // <key name="8"><send>north</send></key>; off with keypad_enable="n"
+        } else if (xml.name() == u"keypad") {   // <key name="8"><send>north</send></key>; empty ones too
             while (xml.readNextStartElement()) {
                 const QString name = xml.attributes().value("name").toString();
                 QString send;
                 while (xml.readNextStartElement())
                     if (xml.name() == u"send") send = xml.readElementText();
                     else xml.skipCurrentElement();
-                if (!send.isEmpty() && options.value("keypad_enable") != "n") keypad.append({keypadKey(name), send});
+                keypad[name] = send;
             }
         } else if (xml.name() == u"include") {
             const QXmlStreamAttributes a = xml.attributes();
@@ -167,13 +172,31 @@ bool World::loadWorldFile(const QString &path, QString *error)
     }
     m_worldScript->importXml(data);   // the world's own aliases, triggers, timers and variables
     m_savedWorldItems = worldItems();
+    m_savedSettings = worldSettings();
     return true;
 }
 
 // As MUSHclient: method 1 sends "connect name password", method 2 the name then the
 // password (never echoed); then the connect text with %name% / %password% filled in.
+QString World::loginPassword() const
+{
+    const QString stored = options.value("password");
+    return options.value("password_base64") == "y" ? QString::fromUtf8(QByteArray::fromBase64(stored.toLatin1())) : stored;
+}
+
+void World::setLogin(const QString &name, const QString &password, int method, const QString &text)
+{
+    options["player"] = name;
+    options["password"] = QString::fromLatin1(password.toUtf8().toBase64());
+    options["password_base64"] = "y";
+    options["connect_method"] = QString::number(method);
+    connectText = text;
+}
+
 void World::autoLogin()
 {
+    const QString player = loginName(), password = loginPassword();
+    const int connectMethod = options.value("connect_method").toInt();
     if (connectMethod == 1 && !password.isEmpty())
         send(QString("connect %1 %2").arg(player, password).toUtf8(), false);
     else if (connectMethod == 2 && !player.isEmpty()) {
@@ -234,7 +257,7 @@ void World::shutdown()
 
 void World::saveAllState()
 {
-    saveWorldItems();
+    saveWorldFile();
     for (auto &p : m_plugins)
         if (p->saveState) p->saveStateNow();
 }
@@ -314,7 +337,20 @@ static void writeTimer(QXmlStreamWriter &xml, const Timer &t)
     w.write(xml, "timer", t.send);
 }
 
-// Each section's inside, ASCII only (other characters as &#N;): the world file's encoding is iso-8859-1.
+// The world file's encoding is iso-8859-1: other characters as &#N; (whole code points: an emoji is one, not two halves)
+static QString asciiXml(const QString &text)
+{
+    QString out;
+    for (const char32_t c : text.toUcs4()) out += c < 128 ? QString(QChar(char16_t(c))) : QString("&#%1;").arg(uint(c));
+    return out;
+}
+
+static QString xmlAttribute(const QString &value)   // escaped for name="value"
+{
+    return asciiXml(QString(value).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;"));
+}
+
+// Each section's inside, ASCII only (asciiXml).
 // Temporary items are left out, as MUSHclient does.
 QMap<QString, QString> World::worldItems() const
 {
@@ -328,15 +364,22 @@ QMap<QString, QString> World::worldItems() const
         items(xml);
         xml.writeEndElement();
         text = text.section('\n', 1, -2);   // without <x> and </x>
-        QString ascii;
-        for (const char32_t c : text.toUcs4())   // whole code points: an emoji is one &#N;, not two halves
-            ascii += c < 128 ? QString(QChar(char16_t(c))) : QString("&#%1;").arg(uint(c));
+        const QString ascii = asciiXml(text);
         out[name] = ascii.isEmpty() ? QString() : ascii + "\n";
     };
     const Plugin *w = m_worldScript.get();
     section("aliases", [w](QXmlStreamWriter &xml) { for (const Matcher &m : w->aliases) if (!m.temporary) writeMatcher(xml, m, "alias"); });
     section("triggers", [w](QXmlStreamWriter &xml) { for (const Matcher &m : w->triggers) if (!m.temporary) writeMatcher(xml, m, "trigger"); });
     section("timers", [w](QXmlStreamWriter &xml) { for (const Timer &t : w->timers) if (!t.temporary) writeTimer(xml, t); });
+    if (!keypad.isEmpty())   // all 30 keys, empty ones too, as MUSHclient writes them
+        section("keypad", [this](QXmlStreamWriter &xml) {
+            for (const QString &key : keypadKeys()) {
+                xml.writeStartElement("key");
+                xml.writeAttribute("name", key);
+                if (!keypad.value(key).isEmpty()) xml.writeTextElement("send", keypad.value(key));
+                xml.writeEndElement();
+            }
+        });
     section("variables", [w](QXmlStreamWriter &xml) {
         for (auto it = w->variables.cbegin(); it != w->variables.cend(); ++it) {
             xml.writeStartElement("variable");
@@ -368,25 +411,77 @@ static QByteArray replaceSection(QByteArray file, const QString &name, const QBy
     return file.insert(end < 0 ? file.size() : end, open + ">\n" + inside + "</" + name.toLatin1() + ">\n");
 }
 
-// As MUSHclient's world save, but only the world's own items: every other part of the file stays
-// as it is. Nothing is written when they have not changed since the file was read or last written.
-void World::saveWorldItems()
+// The <world> attributes Murmur writes (the Configuration window's Keys and Connecting tabs, or
+// SetOption / SetAlphaOption for them) and the connect text. Other options are not written: plugins
+// set display options that must not end up in the world file.
+QMap<QString, QString> World::worldSettings() const
+{
+    QMap<QString, QString> out;
+    for (const char *name : {"player", "password", "password_base64", "connect_method", "keypad_enable"})
+        if (options.contains(name)) out[name] = options.value(name);
+    if (out.contains("keypad_enable")) out["keypad_enable"] = keypadOn() ? "y" : "n";   // SetOption gives 1 / 0
+    out["<connect_text>"] = connectText;
+    return out;
+}
+
+// name="value" in the <world ...> opening tag: replaced, or added before its end
+static QByteArray setWorldAttribute(QByteArray file, const QString &name, const QString &value)
+{
+    const qsizetype start = file.indexOf("<world");
+    if (start < 0) return file;
+    qsizetype end = start;
+    for (bool quoted = false; end < file.size() && (quoted || file[end] != '>'); ++end)   // a value may hold a '>'
+        if (file[end] == '"') quoted = !quoted;
+    const QByteArray attr = name.toLatin1() + "=\"", text = xmlAttribute(value).toLatin1();
+    for (qsizetype at = file.indexOf(attr, start); at >= 0 && at < end; at = file.indexOf(attr, at + 1)) {
+        if (!QChar(file[at - 1]).isSpace()) continue;   // password_base64= is not password=
+        const qsizetype from = at + attr.size(), to = file.indexOf('"', from);
+        return file.replace(from, to - from, text);
+    }
+    qsizetype before = end;   // before the whitespace that ends the attribute list, as MUSHclient's layout
+    while (before > start && QChar(file[before - 1]).isSpace()) --before;
+    return file.insert(before, "\n   " + attr + text + "\"");
+}
+
+// <connect_text> inside <world>: replaced, added before </world>, or removed when empty
+static QByteArray setConnectText(QByteArray file, const QString &text)
+{
+    const qsizetype at = file.indexOf("<connect_text>"), close = file.indexOf("</connect_text>");
+    QString escaped = QString(text).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    const QByteArray element = text.isEmpty() ? QByteArray() : ("<connect_text>" + asciiXml(escaped).toLatin1() + "</connect_text>");
+    if (at >= 0 && close > at) {
+        const qsizetype end = close + qsizetype(strlen("</connect_text>"));
+        return file.replace(at, end - at, element);
+    }
+    const qsizetype worldEnd = file.indexOf("</world>");
+    return element.isEmpty() || worldEnd < 0 ? file : file.insert(worldEnd, element + "\n");
+}
+
+// As MUSHclient's world save, but only what Murmur changes: the world's own items (their sections)
+// and its login and keypad settings; every other part of the file stays as it is. Nothing is
+// written when none of them changed since the file was read or last written.
+void World::saveWorldFile()
 {
     if (worldFile.isEmpty()) return;
-    const QMap<QString, QString> items = worldItems();
-    if (items == m_savedWorldItems) return;
+    const QMap<QString, QString> items = worldItems(), settings = worldSettings();
+    if (items == m_savedWorldItems && settings == m_savedSettings) return;
     QFile in(worldFile);
     if (!in.open(QIODevice::ReadOnly)) { error("Cannot read the world file to save it: " + worldFile); return; }
     QByteArray data = in.readAll();
     in.close();
     for (auto it = items.cbegin(); it != items.cend(); ++it)
         if (it.value() != m_savedWorldItems.value(it.key())) data = replaceSection(data, it.key(), it.value().toLatin1());
+    for (auto it = settings.cbegin(); it != settings.cend(); ++it) {
+        if (it.value() == m_savedSettings.value(it.key())) continue;
+        data = it.key() == "<connect_text>" ? setConnectText(data, it.value()) : setWorldAttribute(data, it.key(), it.value());
+    }
     QSaveFile out(worldFile);   // a new file, then renamed: a crash never leaves half a world file
     if (!out.open(QIODevice::WriteOnly) || out.write(data) != data.size() || !out.commit()) {
         error("Cannot save the world file: " + worldFile);
         return;
     }
     m_savedWorldItems = items;
+    m_savedSettings = settings;
 }
 
 // Later, not now: the caller may be running inside the plugin being replaced.
@@ -762,6 +857,39 @@ static QString substitute(const QString &send, const QRegularExpressionMatch &ma
             out += wildcard(match.captured(send.mid(i + 2, close - i - 2)));
             i = close;
         } else out += c;
+    }
+    return out;
+}
+
+const QList<QPair<int, QString>> &World::sendToChoices()
+{
+    static const QList<QPair<int, QString>> choices{
+        {0, "World"}, {1, "Command window"}, {2, "Output"}, {3, "Status line"}, {4, "Notepad (new)"},
+        {5, "Notepad (append)"}, {6, "Log file"}, {7, "Notepad (replace)"}, {8, "World (send queue)"},
+        {9, "Variable"}, {10, "Execute"}, {11, "Speedwalk"}, {12, "Script"}, {13, "World (immediate)"},
+        {14, "Script (after omit)"}};
+    return choices;
+}
+
+// As runMatchers for aliases (the world's first, then each plugin's; a match that does not keep
+// evaluating ends that list), but only says what would happen.
+QStringList World::testAlias(const QString &command)
+{
+    QStringList out;
+    for (int i = -1; i < int(m_plugins.size()); ++i) {
+        Plugin *p = i < 0 ? m_worldScript.get() : m_plugins[size_t(i)].get();
+        if (!p->isWorldScript && !p->enabled) continue;
+        for (const Matcher &m : p->aliases) {
+            if (!m.enabled) continue;
+            const QRegularExpressionMatch match = p->matcherRe(m).match(command);
+            if (!match.hasMatch()) continue;
+            QString where = "?";
+            for (const auto &[n, label] : sendToChoices()) if (n == m.sendTo) where = label;
+            const QString name = m.name.startsWith('*') ? '"' + m.match + '"' : m.name;   // *alias0000000001: made up
+            out << QString("%1 alias %2 -> %3:\n%4").arg(p->isWorldScript ? "World" : p->name, name, where,
+                       substitute(m.send, match, m.sendTo == 12 || m.sendTo == 14, m.expandVariables ? p : nullptr));
+            if (!m.keepEvaluating) break;
+        }
     }
     return out;
 }

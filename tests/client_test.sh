@@ -44,7 +44,8 @@ session() {   # $1 = session number
 <keypad><key name="8"><send>north</send></key><key name="1"></key><key name="Ctrl++"><send>down</send></key></keypad>
 <include name="NoSuchWorldPlugin.xml" plugin="y" />
 <aliases><alias name="wal" match="wal *" enabled="y" send_to="2"><send>WORLDALIAS %1</send></alias></aliases>
-<triggers><trigger match="Welcome to the fake MUD*" enabled="y" send_to="2" custom_colour="3"><send>WORLDTRIGGER</send></trigger></triggers>
+<triggers><trigger match="Welcome to the fake MUD*" enabled="y" send_to="2" custom_colour="3"><send>WORLDTRIGGER</send></trigger>
+<trigger match="CONFIG TRIGGER *" enabled="y" send_to="2"><send>CONFIG TRIGGER FIRED %1</send></trigger></triggers>
 <timers><timer name="wt" enabled="y" second="2" send_to="2"><send>WORLDTIMER</send></timer></timers>
 <variables><variable name="wv">from the world file</variable></variables></muclient>
 XML
@@ -78,6 +79,7 @@ else
   set --
 fi
 session 1 --click 110,110 "$@" --rclick 900,500 \
+  --config 'Aliases:wal hi' --config 'Aliases:zzz nothing' --config 'Triggers:CONFIG TRIGGER TEST' \
   --exec '\\\Simulate("CRTEST\r\n")' \
   --exec '\\\Note("SCREENDRAW CHECK")' \
   --exec 'probe multi' \
@@ -94,6 +96,8 @@ session 1 --click 110,110 "$@" --rclick 900,500 \
   --exec 'wal hi' \
   --exec '\\\print("WORLDVAR", GetVariable("wv")) AddAlias("cla", "cla", "cla sent", 1, "") AddAlias("tmpal", "tmpal", "x", 1 + 16384, "") SetVariable("wv2", "a<b \195\169 \240\159\152\128")' \
   --exec 'cla' \
+  --exec '\\\SetAlphaOption("player", "renamed") SetOption("keypad_enable", 1) print("LOGINNAME", GetInfo(3))' \
+  --exec '\\\print("CONFIGCMD", DoCommand("ConfigureTimers"), DoCommand("TestTrigger"), DoCommand("NoSuchCommand"))' \
   --exec '\\\print("LIBS", bit.test(6, 2), bit.clear(7, 2), utils.tohex(utils.md5("abc")))' \
   --exec '\\\print("BASE64", Base64Encode("swordfish"), Base64Decode("c3dvcmRmaXNo"), Base64Encode(string.rep("a", 60), true):find("\r\n", 1, true))' \
   --exec '\\\package.path = "./casetest/?.lua;" .. package.path print("CASE", require("mixedcase"), io.open("CASETEST/MIXEDCASE.LUA") ~= nil, PlaySound(0, "1BEEP.WAV", false, 0, 0))' \
@@ -135,6 +139,9 @@ sed -e 's/@NAME@/HelloX/g' -e 's/@COMMAND@/hx/g' -e 's/@ID@/dddddddddddddddddddd
     -e 's/@PURPOSE@/Says hello/g' -e 's/@DATE@/2026-12-18 12:00:00/' src/templates/plugin.xml > "$T/HelloX.xml"
 (cd "$T" && MURMUR_STDOUT=1 QT_QPA_PLATFORM=offscreen "$APP" --check HelloX.xml --exec "hx help" > check1.out 2>/dev/null; echo "EXIT $?" >> check1.out)
 (cd "$T" && QT_QPA_PLATFORM=offscreen "$APP" --check "$OLDPWD/tests/plugins/test_broken.xml" > check2.out 2>/dev/null; echo "EXIT $?" >> check2.out)
+# Check for Updates against a local clone one commit behind (no network; --check-updates never pulls)
+git clone -q "$PWD" "$T/clone" && git -C "$T/clone" reset -q --hard HEAD~1
+(cd "$T" && MURMUR_SOURCE_DIR="$T/clone" QT_QPA_PLATFORM=offscreen MURMUR_MUTE=1 "$APP" --offline --quit-after 4 --check-updates > updates.out 2>&1)
 
 echo "----- session 1 window"; grep -v "^x\{100\}" "$T/client1.out"
 echo "----- session 1, fake MUD received"; cat "$T/mud1.json"
@@ -196,6 +203,13 @@ check "world items saved: the new alias, the variable escaped, as ASCII" 'grep -
 check "world items saved: temporary and made-up names left out" '! grep -qF "tmpal" "$T/saved1.mcl" && ! grep -qF "*trigger" "$T/saved1.mcl"'
 check "world items saved: attributes Murmur does not use kept, other sections kept" 'grep -qF "custom_colour=\"3\"" "$T/saved1.mcl" && grep -qF "<keypad><key name=\"8\">" "$T/saved1.mcl" && grep -qF "NoSuchWorldPlugin" "$T/saved1.mcl"'
 check "world file not written when nothing changed" '[ -f "$T/unchanged2" ]'
+check "Configuration: alias test shows the alias and its send, sends nothing" 'has "CONFIGTEST World alias wal -> Output:|WORLDALIAS hi" && ! mud "\"wal hi\""'
+check "Configuration: alias test with no match says so" 'has "CONFIGTEST No alias matches"'
+check "Configuration: trigger test runs the line through the triggers" 'has "CONFIG TRIGGER FIRED TEST"'
+check "DoCommand opens the Configuration window" 'has "CONFIGCMD 0 0 30054"'
+check "Check for Updates lists the new commit and pulls nothing" 'grep -qF "UPDATES 1 update on GitHub:||$(git log -1 --format="%h %s" --abbrev=7)" "$T/updates.out" && [ "$(git -C "$T/clone" rev-parse HEAD)" = "$(git rev-parse HEAD~1)" ]'
+check "login name change: GetInfo(3), saved into <world>, password untouched" 'has "LOGINNAME renamed" && grep -qF "player=\"renamed\"" "$T/saved1.mcl" && grep -qF "password=\"czNjcmV0O3g=\"" "$T/saved1.mcl"'
+check "a <world> attribute it did not have is added (keypad_enable)" 'grep -qF "keypad_enable=\"y\"" "$T/saved1.mcl" && grep -c "<world" "$T/saved1.mcl" | grep -qx 1'
 check "AddAlias from the command line fires" 'mud "\"cla sent\"" && ! mud "\"cla\""'
 check "world file keypad keys are accelerators, Restore gives them back" 'grep "^KEYPAD" "$T/client1.out" | grep -F "numpad8 = north" | grep -F "ctrl+add = down" | grep -vF "numpad1" | grep -qF " true"'
 check "miniwindow: click -> down, up"      'has "PROBE hotspot down hs" && has "PROBE hotspot up hs left=true"'

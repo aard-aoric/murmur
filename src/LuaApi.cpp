@@ -674,7 +674,7 @@ int L_GetInfo(lua_State *L)
     const int what = int(luaL_checknumber(L, 1));
     switch (what) {
     case 2: pushStr(L, w->worldName); break;
-    case 3: pushStr(L, w->player); break;
+    case 3: pushStr(L, w->loginName()); break;
     case 36: lua_pushstring(L, "\\\\\\"); break;
     case 50: lua_pushstring(L, ""); break;
     case 51: pushStr(L, w->log ? w->log->fileName() : QString()); break;

@@ -50,6 +50,7 @@ public:
     virtual QSize inputFontSize() const = 0;
     virtual QList<Notepad *> notepads() const = 0;                        // open notepads, oldest first
     virtual Notepad *newNotepad(const QString &title, bool activate) = 0;  // shown; activate = brought to the front
+    virtual void applyKeypad() = 0;   // World::keypad as accelerators (after it changed); a plugin's key wins
 };
 
 class Plugin;
@@ -72,8 +73,11 @@ public:
     QString worldFile;         // GetInfo(54)
     QString host;
     quint16 port = 0;
-    QString player, password;  // auto-login
-    int connectMethod = 0;     // 0 none, 1 "connect name password", 2 name then password
+    // Auto-login, from the world file's <world> attributes (options): connect_method 0 none,
+    // 1 "connect name password", 2 the name then the password
+    QString loginName() const { return options.value("player"); }
+    QString loginPassword() const;   // kept in base64 when password_base64="y", as MUSHclient does
+    void setLogin(const QString &name, const QString &password, int method, const QString &text);
     QString connectText;
 
     bool loadWorldFile(const QString &path, QString *error);   // site, port, login, id
@@ -112,7 +116,10 @@ public:
     bool echoInput = true;                     // GetEchoInput / display_my_input
     QColor customText[16], customBack[16];     // custom colours 1-16 from the world file
     QStringList worldPlugins;                  // the world file's plugin includes, in order
-    QList<std::pair<QString, QString>> keypad; // the world file's <keypad>: Accelerator key name, command
+    QMap<QString, QString> keypad;             // the world file's <keypad>: MUSHclient key name ("8", "Ctrl+.") -> command
+    static const QStringList &keypadKeys();    // the 30 keypad key names, in MUSHclient's order
+    static QString keypadAccelerator(QString key);   // "8" -> "Numpad8", "Ctrl+." -> "Ctrl+Decimal"
+    bool keypadOn() const { const QString v = options.value("keypad_enable"); return v != "n" && v != "0"; }
     QStringList skipPlugins;                   // file names never loaded (Windows-only ones)
     QString statusText;                        // GetInfo(53)
     View *view = nullptr;
@@ -160,6 +167,12 @@ public:
     std::unique_ptr<QFile> log;
     void reloadPlugin(const QString &id);   // ReloadPlugin: close, then load the file again
     void saveAllState();                    // Save("") and quitting; the world's own items into the world file
+    void saveWorldFile();                   // the world's own items and login settings, if they changed
+    // MUSHclient's send-to choices, by number, in its order
+    static const QList<QPair<int, QString>> &sendToChoices();
+    // The Configuration window's alias test (MUSHclient's Test command): the aliases the command
+    // would fire and what each would send, in order; nothing is run or sent
+    QStringList testAlias(const QString &command);
 
 signals:
     void outputRun(const QString &text, const Style &style);
@@ -205,8 +218,9 @@ private:
     std::vector<std::unique_ptr<Plugin>> m_plugins;
     std::unique_ptr<Plugin> m_worldScript;
     QMap<QString, QString> m_savedWorldItems;   // the world file's sections as last read or written
+    QMap<QString, QString> m_savedSettings;     // its <world> attributes that Murmur writes, and connect_text
+    QMap<QString, QString> worldSettings() const;
     QMap<QString, QString> worldItems() const;  // <aliases>, <triggers>, <timers>, <variables> as XML
-    void saveWorldItems();
     Plugin *m_current = nullptr;
     Plugin *m_loading = nullptr;   // the plugin whose script is running for the first time
     QString m_mudLine;          // plain text of the MUD line being received

@@ -114,7 +114,13 @@ from that folder.
 `./run.sh`. With a fresh package, type your character name and password when the game asks (the
 package's world file has no login saved).
 
-**Updating Murmur:** `git pull`, then `./run.sh` (it rebuilds what changed).
+**Updating Murmur:** **Check for Updates...** (in the **Murmur** menu on macOS, **Help** on Linux)
+lists what is new on GitHub and offers to get it (`git pull --ff-only`: it never overwrites your
+own changes); then quit and start Murmur again, which rebuilds what changed. From a terminal:
+`git pull`, then `./run.sh`.
+
+**Moved the `murmur` folder?** CMake will not build in the old `build` folder: delete `build`, run
+`quick-start/build.sh`, and `quick-start/shortcut.sh` again if you use the Desktop shortcut.
 
 **Desktop shortcut** (optional): `quick-start/shortcut.sh` puts a **Murmur** icon on your Desktop
 that starts `./run.sh` without a terminal. Run it again if you move the `murmur` folder.
@@ -151,6 +157,31 @@ Font sizes are in MUSHclient units: 12 looks like MUSHclient's 12. Without an `[
 Murmur uses the system's text editor on macOS (TextEdit unless you changed it) and the default app
 for `.xml` files elsewhere.
 
+### Aliases, triggers and timers
+
+**Configure > Aliases... / Triggers... / Timers...** opens the Configuration window, like
+MUSHclient's Configure menu: the world's own items (plugins keep theirs), a list with an **On**
+checkbox, a form for the selected one, **New**, **Delete** and **Save**. Changes are saved into the
+world file at once.
+
+Each of the Aliases and Triggers tabs has a **Test** box:
+
+| Tab | Type | Shows |
+|---|---|---|
+| Aliases | a command, as you would type it | each alias it would fire and what it would send; nothing is sent (MUSHclient's Test command) |
+| Triggers | a line, as if the MUD sent it | it goes through every trigger, so you see them fire in the output (MUSHclient's Game > Test Trigger) |
+
+**Configure > Keys...**: the numpad keys' commands, with and without Ctrl, a **Keypad on** box, and
+the keys plugins use (a plugin's key wins over the keypad).
+
+**Configure > Connecting...**: the auto-login: character name, password, how to log in, and text
+to send after logging in. This is what Murmur types for you; your password in the game is changed
+in the game (`password <old> <new>`), then here. The world file keeps the password in base64, as
+MUSHclient does: scrambled, not encrypted.
+
+From a plugin or the command line: `DoCommand("ConfigureAliases")`, `"ConfigureTriggers"`,
+`"ConfigureTimers"`, `"ConfigureKeypad"`, `"ConfigureNameAndPassword"`, `"TestTrigger"`.
+
 ### Notepads
 
 Plugins can open notepads (`AppendToNotepad`, `ReplaceNotepad`, ...): text windows of their own,
@@ -167,8 +198,8 @@ bottom, Cmd/Ctrl F and G), the font items and Plugins....
 ### Keys
 
 - **Keypad:** the numpad keys set in the world file's keypad (MUSHclient's keypad settings: 8 north,
-  2 south, 5 look, ...) run their commands as if typed. `keypad_enable="n"` in the world file turns
-  them off.
+  2 south, 5 look, ...) run their commands as if typed. Change them, or turn them off, in
+  **Configure > Keys...**.
 - **Plugin keys:** plugins bind keys with `Accelerator`. A plugin's key wins over the keypad;
   `RestoreAccelerator` gives it back.
 
@@ -233,7 +264,7 @@ list: for a load that lasts, use Add....
 ## Not supported yet
 
 - Only Lua plugins run (no VBScript, no Windows DLLs).
-- A window to edit the world's own aliases, triggers and timers. The world file's macros are not loaded.
+- The world file's macros are not loaded.
 - `PasteCommand`.
 - Accepted but ignored, with a one-time warning: `WindowFilter`, `WindowCreateImage`,
   `WindowTransformImage`, `WindowMergeImageAlpha`, `WindowGetImageAlpha`.
@@ -254,6 +285,8 @@ step 4). What changed in each release: [CHANGELOG.md](CHANGELOG.md).
 | `src/World.*` | lines, triggers, aliases, commands, telnet options, plugin list, world file |
 | `src/Plugin.*` | plugin XML + one Lua state per plugin |
 | `src/PluginsDialog.*` | the Plugins window |
+| `src/Updates.*` | Check for Updates (git in the clone Murmur was built from) |
+| `src/ConfigDialog.*` | the Configuration window (aliases, triggers, timers and their tests, keys, connecting) |
 | `src/PluginCheck.*` | the plugin test (`--check`) |
 | `src/Telnet.*` | socket + IAC/SB parsing |
 | `src/Ansi.*` | colour codes to styled runs |

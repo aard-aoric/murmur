@@ -72,6 +72,8 @@ add_executable(Murmur MACOSX_BUNDLE
     src/main.cpp
     src/MainWindow.cpp src/MainWindow.h
     src/Notepad.cpp src/Notepad.h
+    src/ConfigDialog.cpp src/ConfigDialog.h
+    src/Updates.cpp src/Updates.h
     src/Telnet.cpp src/Telnet.h
     src/Ansi.cpp src/Ansi.h
     src/World.cpp src/World.h
@@ -91,4 +93,6 @@ add_executable(Murmur MACOSX_BUNDLE
 # ffi.C finds WinCompat's functions by name in the running program: Linux only lists an
 # executable's functions for that when they are exported (macOS always does)
 set_target_properties(Murmur PROPERTIES ENABLE_EXPORTS ON)
+# Check for Updates runs git in the clone Murmur was built from
+target_compile_definitions(Murmur PRIVATE MURMUR_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 target_link_libraries(Murmur PRIVATE SQLite3::SQLite3 Qt6::Widgets Qt6::Network Qt6::Multimedia ZLIB::ZLIB lpeg lsqlite3 luasocket mushbits)

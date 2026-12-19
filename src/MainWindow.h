@@ -24,6 +24,7 @@ private:
 class QShortcut;
 class OutputArea;
 class PluginsDialog;
+class ConfigDialog;
 
 class MainWindow : public QMainWindow, public View {
     Q_OBJECT
@@ -44,6 +45,7 @@ public:
     QStringList accelerators() const override;
     QList<Notepad *> notepads() const override;
     Notepad *newNotepad(const QString &title, bool activate) override;
+    void applyKeypad() override;
     Selection outputSelection() const override;
     void setOutputSelection(const Selection &s) override;
     int scrollPosition() const override;
@@ -77,6 +79,10 @@ private:
     World *m_world;
     OutputArea *m_area;
     PluginsDialog *m_plugins = nullptr;   // the Plugins window, made on first use
+    ConfigDialog *m_config = nullptr;     // the Configuration window, made on first use
+public:
+    ConfigDialog *configDialog();         // made on first use (the Configure menu, DoCommand, tests)
+private:
     bool m_paused = false;
     QAction *m_copy, *m_copyHtml, *m_selectAll, *m_find, *m_findNext, *m_font, *m_bigger, *m_smaller, *m_pluginsAct, *m_saveStateAct;
     QString m_findText;

@@ -1,5 +1,7 @@
 #include "MainWindow.h"
+#include "ConfigDialog.h"
 #include "Notepad.h"
+#include "Updates.h"
 #include "PluginsDialog.h"
 #include "OutputArea.h"
 #include "Plugin.h"
@@ -139,6 +141,16 @@ MainWindow::MainWindow(World *world) : m_world(world)
     menuBar()->addMenu("Edit")->addActions({m_copy, m_copyHtml, m_selectAll, m_find, m_findNext});
     menuBar()->addMenu("View")->addActions({m_font, m_bigger, m_smaller});
     menuBar()->addMenu("Plugins")->addActions({m_pluginsAct, m_saveStateAct});
+    QMenu *configure = menuBar()->addMenu("Configure");   // as MUSHclient's Configure menu
+    configure->addAction("Aliases...", this, [this] { doCommand("ConfigureAliases"); });
+    configure->addAction("Triggers...", this, [this] { doCommand("ConfigureTriggers"); });
+    configure->addAction("Timers...", this, [this] { doCommand("ConfigureTimers"); });
+    configure->addAction("Keys...", this, [this] { doCommand("ConfigureKeypad"); });
+    configure->addAction("Connecting...", this, [this] { doCommand("ConfigureNameAndPassword"); });
+    // macOS moves it into the Murmur menu (next to the Apple menu); elsewhere it stays under Help
+    QMenu *help = menuBar()->addMenu("Help");
+    QAction *updates = help->addAction("Check for Updates...", this, [this] { Updates::check(this); });
+    updates->setMenuRole(QAction::ApplicationSpecificRole);
 
     // Positions of the current MUD line follow edits made before them
     // (old lines dropped at the top when the window is full).
@@ -194,7 +206,7 @@ MainWindow::MainWindow(World *world) : m_world(world)
     });
     phoneSettings();
     m_input->setFocus();
-    for (const auto &[key, send] : m_world->keypad) setAccelerator(key, send, 10, QString());   // run as typed
+    applyKeypad();
 }
 
 // A scroll bar this many pixels wide (scrollbar_width): the style's own width, only for the bar it is set on.
@@ -479,6 +491,12 @@ void MainWindow::setStatus(const QString &text)
 }
 
 // MUSHclient menu command names (the ones plugins use)
+ConfigDialog *MainWindow::configDialog()
+{
+    if (!m_config) m_config = new ConfigDialog(m_world, this);
+    return m_config;
+}
+
 bool MainWindow::doCommand(const QString &name)
 {
     const QString n = name.toLower();
@@ -488,6 +506,11 @@ bool MainWindow::doCommand(const QString &name)
     } else if (n == "paste") m_input->paste();
     else if (n == "selectall") m_output->selectAll();
     else if (n == "activateinputarea") m_input->setFocus();
+    else if (n == "configurealiases") configDialog()->showTab(ConfigDialog::Aliases);
+    else if (n == "configuretriggers" || n == "testtrigger") configDialog()->showTab(ConfigDialog::Triggers);
+    else if (n == "configuretimers") configDialog()->showTab(ConfigDialog::Timers);
+    else if (n == "configurekeypad") configDialog()->showTab(ConfigDialog::Keys);
+    else if (n == "configurenameandpassword") configDialog()->showTab(ConfigDialog::Connecting);
     else return false;
     return true;
 }
@@ -533,8 +556,9 @@ void MainWindow::setAccelerator(const QString &key, const QString &send, int sen
     const QString id = key.toLower().remove(' ');
     if (m_accels.contains(id)) delete m_accels.take(id).shortcut;
     if (send.isEmpty()) {   // empty = remove it; a world keypad key gets its keypad command back
-        for (const auto &[k, s] : m_world->keypad)
-            if (k.toLower() == id) setAccelerator(k, s, 10, QString());
+        for (const QString &k : World::keypadKeys())
+            if (World::keypadAccelerator(k).toLower() == id && m_world->keypadOn() && !m_world->keypad.value(k).isEmpty())
+                setAccelerator(World::keypadAccelerator(k), m_world->keypad.value(k), 10, QString());
         return;
     }
     const QKeySequence seq = keyFromName(key);
@@ -562,6 +586,18 @@ Notepad *MainWindow::newNotepad(const QString &title, bool activate)
         n->show();
     }
     return n;
+}
+
+// Each keypad key as an accelerator that runs its command as typed; keys a plugin took stay the plugin's
+void MainWindow::applyKeypad()
+{
+    for (const QString &key : World::keypadKeys()) {
+        const QString accel = World::keypadAccelerator(key), id = accel.toLower();
+        if (m_accels.contains(id) && !m_accels[id].pluginId.isEmpty()) continue;
+        const QString send = m_world->keypadOn() ? m_world->keypad.value(key) : QString();
+        if (!send.isEmpty()) setAccelerator(accel, send, 10, QString());
+        else if (m_accels.contains(id)) delete m_accels.take(id).shortcut;   // not setAccelerator: that restores the keypad
+    }
 }
 
 QStringList MainWindow::accelerators() const
