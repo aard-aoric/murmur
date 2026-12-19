@@ -196,6 +196,12 @@ saving in MUSHclient. Murmur also saves it when it quits, including on `SIGTERM`
 (`docker stop`, `kill`, Ctrl+C in a terminal); only a client that is killed outright or crashes
 loses what plugins changed since their last save.
 
+The world's own aliases, triggers, timers and variables (the world file's, and ones added while
+playing with the package's `#alias {...} {...}` and `#trigger {...} {...}` or `AddAlias`) are
+saved into the world file at the same moments, as MUSHclient saves them there. Only those four
+sections are rewritten, and only when something in them changed; the rest of the file stays as it
+is. Temporary ones are not saved.
+
 ### Testing a plugin
 
 **Test** starts Murmur again, hidden and offline, with only that plugin and a throwaway state
@@ -221,15 +227,13 @@ In text files, while Murmur is closed:
 From a plugin or the command line (Lua after the script prefix `\\\`, three backslashes), until
 Murmur quits: `LoadPlugin("File.xml")` loads a file; `ReloadPlugin("<id>")`,
 `EnablePlugin("<id>", false)` and `UnloadPlugin("<id>")` take the plugin's id (the `id="..."` in
-its file), not its name. A plugin that saves the world file so that a load lasts (`Save("")`)
-only saves plugin state in Murmur: use Add... for that.
+its file), not its name. `Save("")` saves plugin state and the world's own items, not the plugin
+list: for a load that lasts, use Add....
 
 ## Not supported yet
 
 - Only Lua plugins run (no VBScript, no Windows DLLs).
-- Saving the world's own aliases, triggers, timers and variables: the world file's ones work, but
-  ones added while playing (the package's `#alias {...} {...}` and `#trigger`, or `AddAlias`) last
-  only until Murmur quits. No window to edit them yet. The world file's macros are not loaded.
+- A window to edit the world's own aliases, triggers and timers. The world file's macros are not loaded.
 - `PasteCommand`.
 - Accepted but ignored, with a one-time warning: `WindowFilter`, `WindowCreateImage`,
   `WindowTransformImage`, `WindowMergeImageAlpha`, `WindowGetImageAlpha`.

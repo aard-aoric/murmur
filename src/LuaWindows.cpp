@@ -628,7 +628,8 @@ int L_GetBoldColour(lua_State *L) { lua_pushnumber(L, toBgr(AnsiParser::paletteC
 int L_WorldName(lua_State *L) { pushStr(L, world(L)->worldName); return 1; }
 int L_GetWorldID(lua_State *L) { pushStr(L, world(L)->worldId); return 1; }   // the Aardwolf package r2382's mapper needs it
 int L_Trim(lua_State *L) { pushBytes(L, toBytes(L, 1).trimmed()); return 1; }
-int L_Save(lua_State *L) { world(L)->saveAllState(); return pushCode(L, ec("eOK")); }   // world file stays MUSHclient's
+// Plugin state and the world's own items (into the world file); the plugin list stays in plugins.ini
+int L_Save(lua_State *L) { world(L)->saveAllState(); return pushCode(L, ec("eOK")); }
 int L_ReloadPlugin(lua_State *L)
 {
     Plugin *p = world(L)->plugin(toStr(L, 1));

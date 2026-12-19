@@ -44,10 +44,11 @@ session() {   # $1 = session number
 <keypad><key name="8"><send>north</send></key><key name="1"></key><key name="Ctrl++"><send>down</send></key></keypad>
 <include name="NoSuchWorldPlugin.xml" plugin="y" />
 <aliases><alias name="wal" match="wal *" enabled="y" send_to="2"><send>WORLDALIAS %1</send></alias></aliases>
-<triggers><trigger match="Welcome to the fake MUD*" enabled="y" send_to="2"><send>WORLDTRIGGER</send></trigger></triggers>
-<timers><timer name="wt" enabled="y" second="1" one_shot="y" send_to="2"><send>WORLDTIMER</send></timer></timers>
+<triggers><trigger match="Welcome to the fake MUD*" enabled="y" send_to="2" custom_colour="3"><send>WORLDTRIGGER</send></trigger></triggers>
+<timers><timer name="wt" enabled="y" second="2" send_to="2"><send>WORLDTIMER</send></timer></timers>
 <variables><variable name="wv">from the world file</variable></variables></muclient>
 XML
+  cp "$T/test.mcl" "$T/test$1-written.mcl"   # as written here, before Murmur saves into it
   cat > "$T/murmur.ini" <<INI
 [world]
 file=$T/test.mcl
@@ -91,7 +92,7 @@ session 1 --click 110,110 "$@" --rclick 900,500 \
   --exec '\\\print("NPSEND", (GetNotepadText("Alias: npal"):gsub("\r\n", "|"))) CloseNotepad("Alias: npal")' \
   --exec '\\\AppendToNotepad("left open", "changed: quitting must not stop to ask about saving it")' \
   --exec 'wal hi' \
-  --exec '\\\print("WORLDVAR", GetVariable("wv")) AddAlias("cla", "cla", "cla sent", 1, "")' \
+  --exec '\\\print("WORLDVAR", GetVariable("wv")) AddAlias("cla", "cla", "cla sent", 1, "") AddAlias("tmpal", "tmpal", "x", 1 + 16384, "") SetVariable("wv2", "a<b \195\169 \240\159\152\128")' \
   --exec 'cla' \
   --exec '\\\print("LIBS", bit.test(6, 2), bit.clear(7, 2), utils.tohex(utils.md5("abc")))' \
   --exec '\\\print("BASE64", Base64Encode("swordfish"), Base64Decode("c3dvcmRmaXNo"), Base64Encode(string.rep("a", 60), true):find("\r\n", 1, true))' \
@@ -111,7 +112,9 @@ session 1 --click 110,110 "$@" --rclick 900,500 \
   --exec '\\\local db = sqlite3.open(":memory:"); db:exec("create table t(a); insert into t values (42)"); for r in db:nrows("select a from t") do print("SQLITE", r.a) end; db:close()' \
   --exec '\\\local n = GetInfo(224) Simulate(string.rep("wrap ", 100) .. "\n") print("ROWS", GetInfo(224) - n)' \
   --exec '\\\local l, r = GetLinesInBufferCount(), GetInfo(224) Simulate("cutgag") Note("a note") Simulate(" rest\n") print("CUTGAG", GetLinesInBufferCount() - l, GetInfo(224) - r)'
+cp "$T/test.mcl" "$T/saved1.mcl"   # session 2 writes a new one
 session 2
+cmp -s "$T/test.mcl" "$T/test2-written.mcl" && touch "$T/unchanged2"   # session 2 changes no world item
 # a full buffer (20000 lines) scrolled back: new lines must not slide the text up (splitscreen, live 13 Dec)
 session 3 --exec '\\\for i = 1, 20100 do Simulate("fill " .. i .. "\n") end DoAfterSpecial(1, [[SetScroll(10000 * GetInfo(212), true) top0 = GetInfo(296) / GetInfo(212) for i = 1, 50 do Simulate("more " .. i .. "\n") end print("FULLSCROLL", top0 - GetInfo(296) / GetInfo(212))]], 12)'
 # the Plugins window's choices (plugins.ini): a world-list plugin removed, a file added, one turned off
@@ -189,6 +192,10 @@ check "world file timer fires"               'has "WORLDTIMER"'
 check "world file variable"                  'has "WORLDVAR from the world file"'
 check "world file plugin include is not read as an XML include" '! grep -q "NoSuchWorldPlugin" "$T/client1.out"'
 check "Base64Encode / Base64Decode (the package's #alias uses it)" 'has "BASE64 c3dvcmRmaXNo swordfish 77"'
+check "world items saved: the new alias, the variable escaped, as ASCII" 'grep -qF "name=\"cla\"" "$T/saved1.mcl" && grep -qF "a&lt;b &#233; &#128512;" "$T/saved1.mcl"'
+check "world items saved: temporary and made-up names left out" '! grep -qF "tmpal" "$T/saved1.mcl" && ! grep -qF "*trigger" "$T/saved1.mcl"'
+check "world items saved: attributes Murmur does not use kept, other sections kept" 'grep -qF "custom_colour=\"3\"" "$T/saved1.mcl" && grep -qF "<keypad><key name=\"8\">" "$T/saved1.mcl" && grep -qF "NoSuchWorldPlugin" "$T/saved1.mcl"'
+check "world file not written when nothing changed" '[ -f "$T/unchanged2" ]'
 check "AddAlias from the command line fires" 'mud "\"cla sent\"" && ! mud "\"cla\""'
 check "world file keypad keys are accelerators, Restore gives them back" 'grep "^KEYPAD" "$T/client1.out" | grep -F "numpad8 = north" | grep -F "ctrl+add = down" | grep -vF "numpad1" | grep -qF " true"'
 check "miniwindow: click -> down, up"      'has "PROBE hotspot down hs" && has "PROBE hotspot up hs left=true"'

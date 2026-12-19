@@ -1,5 +1,6 @@
 // One MUSHclient plugin (or the world script): its XML data plus its own Lua state.
 #pragma once
+#include <QXmlStreamAttributes>
 #include <QMap>
 #include <QRegularExpression>
 #include <QSet>
@@ -26,6 +27,7 @@ struct Matcher {
     bool ignoreCase = false;
     bool expandVariables = false;   // @name in match and send: the plugin's variable (MUSHclient)
     bool menu = false;              // an alias listed in the output's right-click menu (MUSHclient: Ctrl+click)
+    QXmlStreamAttributes xml;       // as read: the world file keeps the ones Murmur does not use (colours, sounds)
     bool compile();   // builds re from match / regexp / ignoreCase; false if the pattern is bad
 };
 
@@ -41,6 +43,7 @@ struct Timer {
     bool oneShot = false;
     bool temporary = false;
     bool activeWhenClosed = false;
+    QXmlStreamAttributes xml;                // as read (see Matcher)
     qint64 fireAt = 0;                       // ms since epoch
     void reset(qint64 nowMs);                // works out the next fireAt
 };

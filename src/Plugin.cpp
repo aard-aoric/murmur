@@ -336,6 +336,7 @@ bool Plugin::parseXmlData(const QByteArray &data, const QString &path, QString *
         } else if (tag == u"trigger" || tag == u"alias") {
             const bool isTrigger = tag == u"trigger";
             Matcher m;
+            m.xml = a;
             m.name = a.value("name").toString().trimmed();
             m.group = a.value("group").toString();
             m.script = a.value("script").toString().trimmed();
@@ -361,6 +362,7 @@ bool Plugin::parseXmlData(const QByteArray &data, const QString &path, QString *
             list.append(m);
         } else if (tag == u"timer") {
             Timer t;
+            t.xml = a;
             t.name = a.value("name").toString().trimmed();
             t.group = a.value("group").toString();
             t.script = a.value("script").toString().trimmed();

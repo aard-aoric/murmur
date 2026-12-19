@@ -159,7 +159,7 @@ public:
     // log file (OpenLog / WriteLog / CloseLog): output, notes and input lines while open
     std::unique_ptr<QFile> log;
     void reloadPlugin(const QString &id);   // ReloadPlugin: close, then load the file again
-    void saveAllState();                    // Save("") and quitting
+    void saveAllState();                    // Save("") and quitting; the world's own items into the world file
 
 signals:
     void outputRun(const QString &text, const Style &style);
@@ -204,6 +204,9 @@ private:
     QTimer m_pluginTick;        // OnPluginTick, 25 times a second (as MUSHclient)
     std::vector<std::unique_ptr<Plugin>> m_plugins;
     std::unique_ptr<Plugin> m_worldScript;
+    QMap<QString, QString> m_savedWorldItems;   // the world file's sections as last read or written
+    QMap<QString, QString> worldItems() const;  // <aliases>, <triggers>, <timers>, <variables> as XML
+    void saveWorldItems();
     Plugin *m_current = nullptr;
     Plugin *m_loading = nullptr;   // the plugin whose script is running for the first time
     QString m_mudLine;          // plain text of the MUD line being received

@@ -4,10 +4,14 @@ What changed in Murmur, newest first.
 
 ## 2026-12-19
 
+- **The world's own aliases, triggers, timers and variables are saved** into the world file, as
+  MUSHclient saves them: on quit, `Save("")` and Plugins > Save Plugin State. Only their four
+  sections are rewritten, only when something changed; the rest of the file stays byte for byte.
+  Attributes Murmur does not use (a trigger's colour, sound, ...) are kept. Temporary ones are not saved.
 - **The world's own aliases, triggers, timers and variables**: the ones in the world file work
   (MUSHclient's are checked before the plugins' ones, and so are Murmur's), and so do ones added
   while playing: the package's `#alias {...} {...}` and `#trigger {...} {...}`, or `AddAlias`
-  from the command line, which never fired before. Not saved yet: they last until Murmur quits.
+  from the command line, which never fired before.
 - `Base64Encode` and `Base64Decode` (the package's `#alias` uses them), and the line-break
   argument of `utils.base64encode`.
 - **Notepads**: `SendToNotepad`, `AppendToNotepad`, `ReplaceNotepad`, `GetNotepadText`,

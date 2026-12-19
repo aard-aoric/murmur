@@ -10,6 +10,8 @@
 #include <QSettings>
 #include <QFile>
 #include <QFileInfo>
+#include <QSaveFile>
+#include <QXmlStreamWriter>
 #include <QXmlStreamReader>
 #include <algorithm>
 #include <ctime>
@@ -164,6 +166,7 @@ bool World::loadWorldFile(const QString &path, QString *error)
         return false;
     }
     m_worldScript->importXml(data);   // the world's own aliases, triggers, timers and variables
+    m_savedWorldItems = worldItems();
     return true;
 }
 
@@ -231,8 +234,159 @@ void World::shutdown()
 
 void World::saveAllState()
 {
+    saveWorldItems();
     for (auto &p : m_plugins)
         if (p->saveState) p->saveStateNow();
+}
+
+// ---------------------------------------------------------------- saving the world's own items
+
+// A world file item as MUSHclient writes it: the attributes it was read with (Murmur keeps the ones
+// it does not use, such as a trigger's colour or sound), with the ones Murmur knows set from the item.
+class ItemWriter {
+public:
+    explicit ItemWriter(const QXmlStreamAttributes &read) { for (const auto &a : read) m_attrs << a; }
+    void set(const QString &name, const QString &value)   // empty: left out
+    {
+        for (qsizetype i = 0; i < m_attrs.size(); ++i)
+            if (m_attrs[i].qualifiedName() == name) {
+                if (value.isEmpty()) m_attrs.removeAt(i);
+                else m_attrs[i] = QXmlStreamAttribute(name, value);
+                return;
+            }
+        if (!value.isEmpty()) m_attrs.append(name, value);
+    }
+    void flag(const QString &name, bool on) { set(name, on ? "y" : QString()); }
+    void number(const QString &name, double value, bool always = false)
+    {
+        set(name, value || always ? QString::number(value, 'f', value == int(value) ? 0 : 2) : QString());
+    }
+    void write(QXmlStreamWriter &xml, const QString &element, const QString &send) const
+    {
+        xml.writeStartElement(element);
+        xml.writeAttributes(m_attrs);
+        if (!send.isEmpty()) xml.writeTextElement("send", send);
+        xml.writeEndElement();
+    }
+private:
+    QXmlStreamAttributes m_attrs;
+};
+
+static void writeMatcher(QXmlStreamWriter &xml, const Matcher &m, const char *element)
+{
+    ItemWriter w(m.xml);
+    w.set("name", m.name.startsWith('*') ? QString() : m.name);   // *alias0000000001: made up for an unnamed one
+    w.set("match", m.match);
+    w.set("enabled", m.enabled ? "y" : "n");
+    w.set("group", m.group);
+    w.flag("regexp", m.regexp);
+    w.number("send_to", m.sendTo);
+    w.number("sequence", m.sequence, true);
+    w.flag("ignore_case", m.ignoreCase);
+    w.flag("keep_evaluating", m.keepEvaluating);
+    w.flag("omit_from_output", m.omitFromOutput);
+    w.flag("one_shot", m.oneShot);
+    w.flag("expand_variables", m.expandVariables);
+    w.flag("menu", m.menu);
+    w.set("script", m.script);
+    w.set("variable", m.variable);
+    w.write(xml, element, m.send);
+}
+
+static void writeTimer(QXmlStreamWriter &xml, const Timer &t)
+{
+    ItemWriter w(t.xml);
+    w.set("name", t.name.startsWith('*') ? QString() : t.name);
+    w.set("enabled", t.enabled ? "y" : "n");
+    w.flag("at_time", t.atTime);
+    w.number("hour", t.hour);
+    w.number("minute", t.minute);
+    w.number("second", t.second);
+    w.number("offset_hour", t.offsetHour);
+    w.number("offset_minute", t.offsetMinute);
+    w.number("offset_second", t.offsetSecond);
+    w.number("send_to", t.sendTo);
+    w.flag("one_shot", t.oneShot);
+    w.flag("active_closed", t.activeWhenClosed);
+    w.set("group", t.group);
+    w.set("script", t.script);
+    w.set("variable", t.variable);
+    w.write(xml, "timer", t.send);
+}
+
+// Each section's inside, ASCII only (other characters as &#N;): the world file's encoding is iso-8859-1.
+// Temporary items are left out, as MUSHclient does.
+QMap<QString, QString> World::worldItems() const
+{
+    QMap<QString, QString> out;
+    auto section = [&out](const QString &name, const std::function<void(QXmlStreamWriter &)> &items) {
+        QString text;
+        QXmlStreamWriter xml(&text);
+        xml.setAutoFormatting(true);
+        xml.setAutoFormattingIndent(2);
+        xml.writeStartElement("x");   // only for the indentation; not written out
+        items(xml);
+        xml.writeEndElement();
+        text = text.section('\n', 1, -2);   // without <x> and </x>
+        QString ascii;
+        for (const char32_t c : text.toUcs4())   // whole code points: an emoji is one &#N;, not two halves
+            ascii += c < 128 ? QString(QChar(char16_t(c))) : QString("&#%1;").arg(uint(c));
+        out[name] = ascii.isEmpty() ? QString() : ascii + "\n";
+    };
+    const Plugin *w = m_worldScript.get();
+    section("aliases", [w](QXmlStreamWriter &xml) { for (const Matcher &m : w->aliases) if (!m.temporary) writeMatcher(xml, m, "alias"); });
+    section("triggers", [w](QXmlStreamWriter &xml) { for (const Matcher &m : w->triggers) if (!m.temporary) writeMatcher(xml, m, "trigger"); });
+    section("timers", [w](QXmlStreamWriter &xml) { for (const Timer &t : w->timers) if (!t.temporary) writeTimer(xml, t); });
+    section("variables", [w](QXmlStreamWriter &xml) {
+        for (auto it = w->variables.cbegin(); it != w->variables.cend(); ++it) {
+            xml.writeStartElement("variable");
+            xml.writeAttribute("name", it.key());
+            xml.writeCharacters(QString::fromUtf8(it.value()));
+            xml.writeEndElement();
+        }
+    });
+    return out;
+}
+
+// The inside of <name ...>...</name> in a world file replaced (its opening tag kept); added before
+// </muclient> when the file has none.
+static QByteArray replaceSection(QByteArray file, const QString &name, const QByteArray &inside)
+{
+    const QByteArray open = "<" + name.toLatin1();
+    for (qsizetype at = file.indexOf(open); at >= 0; at = file.indexOf(open, at + 1)) {
+        const char next = at + open.size() < file.size() ? file[at + open.size()] : 0;
+        if (next != '>' && next != '/' && !QChar(next).isSpace()) continue;   // <aliasesX
+        const qsizetype openEnd = file.indexOf('>', at);
+        if (openEnd < 0) break;
+        if (file[openEnd - 1] == '/')   // <aliases />
+            return file.replace(at, openEnd + 1 - at, open + ">\n" + inside + "</" + name.toLatin1() + ">");
+        const qsizetype close = file.indexOf("</" + name.toLatin1() + ">", openEnd);
+        if (close < 0) break;
+        return file.replace(openEnd + 1, close - openEnd - 1, "\n" + inside);
+    }
+    const qsizetype end = file.lastIndexOf("</muclient>");
+    return file.insert(end < 0 ? file.size() : end, open + ">\n" + inside + "</" + name.toLatin1() + ">\n");
+}
+
+// As MUSHclient's world save, but only the world's own items: every other part of the file stays
+// as it is. Nothing is written when they have not changed since the file was read or last written.
+void World::saveWorldItems()
+{
+    if (worldFile.isEmpty()) return;
+    const QMap<QString, QString> items = worldItems();
+    if (items == m_savedWorldItems) return;
+    QFile in(worldFile);
+    if (!in.open(QIODevice::ReadOnly)) { error("Cannot read the world file to save it: " + worldFile); return; }
+    QByteArray data = in.readAll();
+    in.close();
+    for (auto it = items.cbegin(); it != items.cend(); ++it)
+        if (it.value() != m_savedWorldItems.value(it.key())) data = replaceSection(data, it.key(), it.value().toLatin1());
+    QSaveFile out(worldFile);   // a new file, then renamed: a crash never leaves half a world file
+    if (!out.open(QIODevice::WriteOnly) || out.write(data) != data.size() || !out.commit()) {
+        error("Cannot save the world file: " + worldFile);
+        return;
+    }
+    m_savedWorldItems = items;
 }
 
 // Later, not now: the caller may be running inside the plugin being replaced.
