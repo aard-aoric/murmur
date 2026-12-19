@@ -13,6 +13,7 @@
 #include <cstring>
 #include <QContextMenuEvent>
 #include <QMouseEvent>
+#include <QScreen>
 #include <QDir>
 #include <QFileInfo>
 #include <QSettings>
@@ -48,12 +49,35 @@ static void quitOnStopSignals(QApplication &app)
     sigaction(SIGINT, &sa, nullptr);
 }
 
+// Every window Murmur opens fits on the screen: on a small screen with no window manager (the phone: Xvfb + VNC)
+// there is no title bar to move one, and the Plugins window's buttons were below the bottom edge (20 Dec).
+class FitOnScreen : public QObject {
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject *obj, QEvent *event) override
+    {
+        auto *w = qobject_cast<QWidget *>(obj);
+        if (event->type() == QEvent::Show && w && w->isWindow() && !qobject_cast<MainWindow *>(w)
+            && (w->windowType() == Qt::Window || w->windowType() == Qt::Dialog) && w->screen()) {
+            const QRect area = w->screen()->availableGeometry();
+            if (!area.contains(w->frameGeometry())) {
+                const QSize frame = w->frameGeometry().size() - w->size();   // title bar and borders, if any
+                w->resize(qMin(w->width(), area.width() - frame.width()), qMin(w->height(), area.height() - frame.height()));
+                const QRect g = w->frameGeometry();
+                w->move(qBound(area.left(), g.left(), area.right() - g.width() + 1), qBound(area.top(), g.top(), area.bottom() - g.height() + 1));
+            }
+        }
+        return false;
+    }
+};
+
 int main(int argc, char *argv[])
 {
     // --version: before QApplication, so it works without a screen
     for (int i = 1; i < argc; ++i)
         if (std::strcmp(argv[i], "--version") == 0) { std::printf("Murmur %s\n", MURMUR_VERSION); return 0; }
     QApplication app(argc, argv);
+    app.installEventFilter(new FitOnScreen(&app));
     quitOnStopSignals(app);
 
     World world;

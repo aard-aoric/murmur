@@ -3,6 +3,12 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.7.1 - 2026-12-20
+
+- **Windows fit on the screen**: the Plugins window, the Configuration window and the others are made
+  smaller and moved when they would stick out. On a small screen without a window manager (a phone
+  over VNC) the Plugins window's buttons were below the bottom edge, so it could not be closed.
+
 ## 0.7.0 - 2026-12-20
 
 - **Sound cues**: with `[sound]` `cue_file=sound-cues.txt` in `murmur.ini`, every sound a plugin plays
