@@ -152,10 +152,12 @@ echo "----- session 1 window"; grep -v "^x\{100\}" "$T/client1.out"
 echo "----- session 1, fake MUD received"; cat "$T/mud1.json"
 echo "----- checks"
 fail=0
+V=$(sed -n 's/^project(Murmur VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
 check() { if eval "$2"; then echo "PASS  $1"; else echo "FAIL  $1"; fail=1; fi; }
 has() { grep -qF -- "$1" "$T/client1.out"; }
 mud() { grep -qF -- "$1" "$T/mud1.json"; }
 # phase 0
+check "--version prints the CMakeLists.txt version" '[ -n "$V" ] && [ "$("$APP" --version)" = "Murmur $V" ]'
 check "ANSI stripped, text shown"          'has "Welcome to the fake MUD"'
 check "wildcard trigger + send_to script"  'has "PROBE trigger [to the]"'
 check "client said DO GMCP"                'mud "[253, 201]"'
@@ -216,7 +218,7 @@ check "Configuration: alias test shows the alias and its send, sends nothing" 'h
 check "Configuration: alias test with no match says so" 'has "CONFIGTEST No alias matches"'
 check "Configuration: trigger test runs the line through the triggers" 'has "CONFIG TRIGGER FIRED TEST"'
 check "DoCommand opens the Configuration window" 'has "CONFIGCMD 0 0 30054"'
-check "Check for Updates lists the new commit and pulls nothing" 'grep -qF "UPDATES 1 update on GitHub:||$(git log -1 --format="%h %s" --abbrev=7)" "$T/updates.out" && [ "$(git -C "$T/clone" rev-parse HEAD)" = "$(git rev-parse HEAD~1)" ]'
+check "Check for Updates names the version, lists the new commit and pulls nothing" 'grep -qF "UPDATES You have Murmur $V. 1 update on GitHub:||$(git log -1 --format="%h %s" --abbrev=7)" "$T/updates.out" && [ "$(git -C "$T/clone" rev-parse HEAD)" = "$(git rev-parse HEAD~1)" ]'
 check "login name change: GetInfo(3), saved into <world>, password untouched" 'has "LOGINNAME renamed" && grep -qF "player=\"renamed\"" "$T/saved1.mcl" && grep -qF "password=\"czNjcmV0O3g=\"" "$T/saved1.mcl"'
 check "a <world> attribute it did not have is added (keypad_enable)" 'grep -qF "keypad_enable=\"y\"" "$T/saved1.mcl" && grep -c "<world" "$T/saved1.mcl" | grep -qx 1'
 check "AddAlias from the command line fires" 'mud "\"cla sent\"" && ! mud "\"cla\""'

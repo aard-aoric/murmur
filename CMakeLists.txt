@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
-project(Murmur VERSION 0.1 LANGUAGES C CXX)
+# Murmur's version: here only (CHANGELOG.md headings and the git tags vX.Y.Z follow it)
+project(Murmur VERSION 0.6.0 LANGUAGES C CXX)
 
 # LuaJIT's own makefile: macOS needs a deployment target, Linux position-independent code (the
 # executable is PIE there)
@@ -94,5 +95,8 @@ add_executable(Murmur MACOSX_BUNDLE
 # executable's functions for that when they are exported (macOS always does)
 set_target_properties(Murmur PROPERTIES ENABLE_EXPORTS ON)
 # Check for Updates runs git in the clone Murmur was built from
-target_compile_definitions(Murmur PRIVATE MURMUR_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_compile_definitions(Murmur PRIVATE MURMUR_SOURCE_DIR="${CMAKE_SOURCE_DIR}" MURMUR_VERSION="${PROJECT_VERSION}")
+# the version in Finder's Get Info
+set_target_properties(Murmur PROPERTIES MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}
+                                        MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION})
 target_link_libraries(Murmur PRIVATE SQLite3::SQLite3 Qt6::Widgets Qt6::Network Qt6::Multimedia ZLIB::ZLIB lpeg lsqlite3 luasocket mushbits)

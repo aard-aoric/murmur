@@ -1,8 +1,19 @@
 # Changelog
 
-What changed in Murmur, newest first.
+What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
+raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
-## 2026-12-19
+## 0.6.0 - 2026-12-19
+
+- **The input bar shows the whole line**: the bottoms of g, j, p, q and y were cut off, because the
+  Aardwolf layout plugin sizes the bar for MUSHclient's Windows input box. The bar never gets
+  smaller than its text now.
+- **Version numbers**: `Murmur --version`, Check for Updates says which version you have, and
+  macOS shows it in Get Info.
+- **HELP.md**: using Murmur, settings, keys and plugins moved there from the README, which now
+  covers installing.
+
+## 0.5.0 - 2026-12-19
 
 - **Configure > Macros...**: F-key macros (F2 to F12, with Shift or Ctrl) from the world file:
   send now, replace the command line or insert at the cursor; saved into the world file.
@@ -43,7 +54,7 @@ What changed in Murmur, newest first.
 - Plugin accelerators on numpad keys (`Numpad8`, `Add`, ...) fire. Before, the input bar took those
   keys and typed them.
 
-## 2026-12-18
+## 0.4.0 - 2026-12-18
 
 - **Plugins window: New..., Edit, Test.** New... makes a plugin from a template, loads it and opens it
   in your editor; Edit opens the selected plugin's file; Test runs it alone (hidden, offline, throwaway
@@ -55,13 +66,13 @@ What changed in Murmur, newest first.
 - **`scrollbar_width=N`** (`murmur.ini` `[display]`): the output's scroll bar N pixels wide, easier to grab
   with a finger.
 
-## 2026-12-17
+## 0.3.0 - 2026-12-17
 
 - **`quick-start/shortcut.sh`**: makes a Desktop shortcut that starts `./run.sh` without a terminal.
   macOS: `~/Desktop/Murmur.app`, which says so instead of starting a second copy. Linux (untested): a
   menu entry and a Desktop icon. Run it again after moving the `murmur` folder.
 
-## 2026-12-16
+## 0.2.0 - 2026-12-16
 
 - **SIGTERM / SIGINT** (`docker stop`, `kill`, Ctrl+C in a terminal) now quit Murmur the normal way, so
   plugin state is saved. Before, those signals ended it at once and unsaved changes were lost.
@@ -73,7 +84,7 @@ What changed in Murmur, newest first.
 - Plugin Ctrl+ keys work on Linux and Windows.
 - Aardwolf package r2382 support: `GetWorldID`, `RestoreAccelerator`, `WindowImageOp`.
 
-## 2026-12-15
+## 0.1.0 - 2026-12-15
 
 - Right-click menu on the output, plus Edit and View menus.
 - Plugins window: turn plugins on and off, add, remove, reload, and read their info. Choices are

@@ -48,10 +48,10 @@ void Updates::check(QWidget *parent, const std::function<void(const QString &)> 
         git(parent, {"log", "--oneline", "--no-decorate", "HEAD..@{u}"}, [=](bool ok, const QString &out) {
             if (!ok) { tell(true, "Could not list the updates:\n\n" + out); return; }
             const QStringList news = out.split('\n', Qt::SkipEmptyParts);
-            if (news.isEmpty()) { tell(false, "Murmur is up to date."); return; }
+            if (news.isEmpty()) { tell(false, "Murmur " MURMUR_VERSION " is up to date."); return; }
             QString list = news.mid(0, 15).join('\n');
             if (news.size() > 15) list += QString("\n... and %1 more").arg(news.size() - 15);
-            const QString text = QString("%1 update%2 on GitHub:\n\n%3").arg(news.size()).arg(news.size() == 1 ? "" : "s", list);
+            const QString text = QString("You have Murmur " MURMUR_VERSION ". %1 update%2 on GitHub:\n\n%3").arg(news.size()).arg(news.size() == 1 ? "" : "s", list);
             if (report) { report(text); return; }
             if (QMessageBox::question(parent, "Check for Updates", text + "\n\nUpdate now?") != QMessageBox::Yes) return;
             git(parent, {"pull", "--ff-only", "--quiet"}, [=](bool ok, const QString &out) {

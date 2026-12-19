@@ -9,6 +9,8 @@
 #include "World.h"
 
 #include <QApplication>
+#include <cstdio>
+#include <cstring>
 #include <QContextMenuEvent>
 #include <QMouseEvent>
 #include <QDir>
@@ -48,6 +50,9 @@ static void quitOnStopSignals(QApplication &app)
 
 int main(int argc, char *argv[])
 {
+    // --version: before QApplication, so it works without a screen
+    for (int i = 1; i < argc; ++i)
+        if (std::strcmp(argv[i], "--version") == 0) { std::printf("Murmur %s\n", MURMUR_VERSION); return 0; }
     QApplication app(argc, argv);
     quitOnStopSignals(app);
 

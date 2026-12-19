@@ -482,7 +482,9 @@ QPair<int, int> MainWindow::commandSelection() const
 void MainWindow::setCommandHeight(int pixels)
 {
     m_input->setVisible(pixels > 0);
-    if (pixels > 0) m_input->setFixedHeight(pixels);
+    // plugins size it for MUSHclient's Windows edit box (font height + 4); ours has more
+    // padding and border, so never go below what it needs to show the whole line (descenders)
+    if (pixels > 0) m_input->setFixedHeight(qMax(pixels, m_input->minimumSizeHint().height()));
 }
 
 void MainWindow::setStatus(const QString &text)
