@@ -21,6 +21,8 @@ View *view(lua_State *L) { return world(L)->view; }
 // ------------------------------------------------------------- command line
 
 int L_GetCommand(lua_State *L) { pushStr(L, view(L) ? view(L)->commandText() : QString()); return 1; }
+// PasteCommand(text): into the command line at the cursor, over the selection; returns what it replaced
+int L_PasteCommand(lua_State *L) { pushStr(L, view(L) ? view(L)->pasteCommand(toStr(L, 1)) : QString()); return 1; }
 int L_SetCommandSelection(lua_State *L)
 {
     if (view(L)) view(L)->selectCommand(int(optLong(L, 1, 1)), int(optLong(L, 2, -1)));
@@ -375,7 +377,7 @@ int L_GetNotepadWindowPosition(lua_State *L)
 }
 
 const luaL_Reg kViewLib[] = {
-    {"GetCommand", L_GetCommand}, {"SetCommandSelection", L_SetCommandSelection},
+    {"GetCommand", L_GetCommand}, {"PasteCommand", L_PasteCommand}, {"SetCommandSelection", L_SetCommandSelection},
     {"GetCommandCursorPosition", L_GetCommandCursorPosition}, {"SetCommandWindowHeight", L_SetCommandWindowHeight},
     {"GetCommandWindowDesiredHeight", L_GetCommandWindowDesiredHeight},
     {"SetCommandWindowAutoResizeSuppressed", L_okOnly}, {"SetCommandWindowWidth", L_okOnly},

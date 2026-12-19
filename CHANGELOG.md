@@ -4,6 +4,11 @@ What changed in Murmur, newest first.
 
 ## 2026-12-19
 
+- **Configure > Macros...**: F-key macros (F2 to F12, with Shift or Ctrl) from the world file:
+  send now, replace the command line or insert at the cursor; saved into the world file.
+  `DoCommand("MacroF2")` and the like.
+- `GetAliasInfo`, `PasteCommand`; the world options `enable_aliases`, `enable_triggers` and
+  `enable_timers` (set to 0, all aliases, triggers or timers stop).
 - **Configure > Keys...**: the numpad keys' commands, with and without Ctrl, Keypad on/off, and the
   keys plugins use. **Configure > Connecting...**: the auto-login (character, password, login
   method, text after logging in). Both saved into the world file. `SetAlphaOption("player", ...)`

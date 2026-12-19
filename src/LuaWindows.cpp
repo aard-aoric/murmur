@@ -808,14 +808,14 @@ int L_GetPluginTriggerList(lua_State *L) { Plugin *p = otherPlugin(L); if (!p) {
 int L_GetPluginAliasList(lua_State *L) { Plugin *p = otherPlugin(L); if (!p) { lua_pushnil(L); return 1; } return pushNames(L, p->aliases); }
 int L_GetPluginTimerList(lua_State *L) { Plugin *p = otherPlugin(L); if (!p) { lua_pushnil(L); return 1; } return pushNames(L, p->timers); }
 
-// GetPluginAliasInfo(plugin, name, type): MUSHclient's GetAliasInfo selectors
-int L_GetPluginAliasInfo(lua_State *L)
+// GetAliasInfo(name, type) and GetPluginAliasInfo(plugin, name, type): MUSHclient's selectors;
+// nil for what Murmur does not keep (counts, times, the last match)
+int aliasInfo(lua_State *L, Plugin *p, const QString &name, int type)
 {
-    Plugin *p = otherPlugin(L);
-    const int i = p ? p->findAlias(toStr(L, 2)) : -1;
+    const int i = p ? p->findAlias(name) : -1;
     if (i < 0) { lua_pushnil(L); return 1; }
     const Matcher &m = p->aliases[i];
-    switch (int(optLong(L, 3))) {
+    switch (type) {
     case 1: pushStr(L, m.match); break;
     case 2: pushStr(L, m.send); break;
     case 3: pushStr(L, m.script); break;
@@ -824,15 +824,21 @@ int L_GetPluginAliasInfo(lua_State *L)
     case 6: lua_pushboolean(L, m.enabled); break;
     case 7: lua_pushboolean(L, m.regexp); break;
     case 8: lua_pushboolean(L, m.ignoreCase); break;
+    case 9: lua_pushboolean(L, m.expandVariables); break;
+    case 12: lua_pushboolean(L, m.menu); break;
+    case 14: lua_pushboolean(L, m.temporary); break;
     case 16: pushStr(L, m.group); break;
     case 17: pushStr(L, m.variable); break;
     case 18: lua_pushnumber(L, m.sendTo); break;
     case 19: lua_pushboolean(L, m.keepEvaluating); break;
     case 20: lua_pushnumber(L, m.sequence); break;
+    case 29: lua_pushboolean(L, m.oneShot); break;
     default: lua_pushnil(L);
     }
     return 1;
 }
+int L_GetAliasInfo(lua_State *L) { return aliasInfo(L, self(L), toStr(L, 1), int(optLong(L, 2))); }
+int L_GetPluginAliasInfo(lua_State *L) { return aliasInfo(L, otherPlugin(L), toStr(L, 2), int(optLong(L, 3))); }
 
 int L_utils_timer(lua_State *L)
 {
@@ -914,6 +920,7 @@ const luaL_Reg kWindowLib[] = {
     {"PlaySound", L_PlaySound}, {"Sound", L_Sound}, {"StopSound", L_StopSound}, {"GetSoundStatus", L_GetSoundStatus},
     {"GetPluginTriggerList", L_GetPluginTriggerList}, {"GetPluginAliasList", L_GetPluginAliasList},
     {"GetPluginTimerList", L_GetPluginTimerList}, {"GetPluginAliasInfo", L_GetPluginAliasInfo},
+    {"GetAliasInfo", L_GetAliasInfo},
     {nullptr, nullptr}};
 
 // ------------------------------------------------------------- utils dialogs and helpers

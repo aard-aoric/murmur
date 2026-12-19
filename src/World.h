@@ -27,6 +27,7 @@ public:
     virtual ~View() = default;
     virtual QString commandText() const = 0;
     virtual void setCommandText(const QString &text) = 0;
+    virtual QString pasteCommand(const QString &text) = 0;   // at the cursor, over the selection; returns what it replaced
     virtual void selectCommand(int first, int last) = 0;   // 1-based columns; last -1 = to the end
     virtual QPair<int, int> commandSelection() const = 0;  // 1-based first/last column (GetInfo 236/237)
     virtual int commandCursor() const = 0;                 // 1-based
@@ -50,7 +51,7 @@ public:
     virtual QSize inputFontSize() const = 0;
     virtual QList<Notepad *> notepads() const = 0;                        // open notepads, oldest first
     virtual Notepad *newNotepad(const QString &title, bool activate) = 0;  // shown; activate = brought to the front
-    virtual void applyKeypad() = 0;   // World::keypad as accelerators (after it changed); a plugin's key wins
+    virtual void applyWorldKeys() = 0;   // World::worldKeys as accelerators (after a change); a plugin's key wins
 };
 
 class Plugin;
@@ -119,7 +120,15 @@ public:
     QMap<QString, QString> keypad;             // the world file's <keypad>: MUSHclient key name ("8", "Ctrl+.") -> command
     static const QStringList &keypadKeys();    // the 30 keypad key names, in MUSHclient's order
     static QString keypadAccelerator(QString key);   // "8" -> "Numpad8", "Ctrl+." -> "Ctrl+Decimal"
-    bool keypadOn() const { const QString v = options.value("keypad_enable"); return v != "n" && v != "0"; }
+    // A world option that is on unless set to "n" (world file) or 0 (SetOption)
+    bool optionOn(const QString &name) const { const QString v = options.value(name); return v != "n" && v != "0"; }
+    bool keypadOn() const { return optionOn("keypad_enable"); }
+    struct Macro { QString name, type, send; };   // <macro name="F2" type="send_now|replace|insert"><send>
+    QList<Macro> macros;                       // all of the file's, in order; Murmur uses the F-key ones
+    static const QStringList &macroKeys();     // MUSHclient's F-key macro names: "F2", "F2+Shift", "F2+Ctrl"
+    static QString macroAccelerator(const QString &name);   // "F2+Shift" -> "Shift+F2"
+    struct WorldKey { QString key, send; int sendTo; };      // sendTo 10 execute, 1 replace the command, -1 insert
+    QList<WorldKey> worldKeys() const;         // the accelerators the world sets: keypad (when on) and F-key macros
     QStringList skipPlugins;                   // file names never loaded (Windows-only ones)
     QString statusText;                        // GetInfo(53)
     View *view = nullptr;

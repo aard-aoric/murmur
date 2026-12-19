@@ -399,7 +399,7 @@ public:
                 m_world->keypad[World::keypadKeys()[r + 15]] = m_table->item(r, 2)->text().trimmed();
             }
             m_world->options["keypad_enable"] = m_on->isChecked() ? "y" : "n";
-            if (m_world->view) m_world->view->applyKeypad();
+            if (m_world->view) m_world->view->applyWorldKeys();
             m_world->saveWorldFile();
             refresh();
         });
@@ -426,13 +426,11 @@ public:
             m_table->setItem(r, 2, new QTableWidgetItem(m_world->keypad.value("Ctrl+" + key)));
         }
         m_table->resizeColumnToContents(0);
-        QStringList keypad;   // the keypad's own accelerators, left out of the plugins' list
-        for (const QString &key : World::keypadKeys())
-            if (m_world->keypadOn() && !m_world->keypad.value(key).isEmpty())
-                keypad << World::keypadAccelerator(key).toLower() + " = " + m_world->keypad.value(key);
+        QStringList world;   // the keypad's and the macros' own accelerators, left out of the plugins' list
+        for (const World::WorldKey &k : m_world->worldKeys()) world << k.key.toLower() + " = " + k.send;
         QStringList used;
         for (const QString &a : m_world->view ? m_world->view->accelerators() : QStringList())
-            if (!keypad.contains(a)) used << a;
+            if (!world.contains(a)) used << a;
         m_plugins->setPlainText(used.isEmpty() ? "(none)" : used.join('\n'));
     }
 
@@ -441,6 +439,71 @@ private:
     QCheckBox *m_on;
     QTableWidget *m_table;
     QPlainTextEdit *m_plugins;
+};
+
+// The F-key macros (MUSHclient's Configure > Macros): a command, and what the key does with it.
+// The file's other macros (MUSHclient's Game menu items: look, say, ...) are kept as they are.
+class MacrosPage : public Page {
+public:
+    explicit MacrosPage(World *world) : m_world(world)
+    {
+        const int rows = int(World::macroKeys().size());
+        m_table = new QTableWidget(rows, 3);
+        m_table->setHorizontalHeaderLabels({"Key", "Command", "Does"});
+        m_table->verticalHeader()->hide();
+        m_table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+        for (int r = 0; r < rows; ++r) {
+            auto *label = new QTableWidgetItem(World::macroAccelerator(World::macroKeys()[r]));
+            label->setFlags(Qt::ItemIsEnabled);
+            m_table->setItem(r, 0, label);
+            auto *does = new QComboBox;
+            does->addItem("Send now", "send_now");
+            does->addItem("Replace the command line", "replace");
+            does->addItem("Insert at the cursor", "insert");
+            m_table->setCellWidget(r, 2, does);
+        }
+        auto *save = new QPushButton("Save");
+        save->setToolTip("Use these keys now and save them into the world file");
+        connect(save, &QPushButton::clicked, this, [this] {
+            for (int r = 0; r < m_table->rowCount(); ++r) {
+                const QString name = World::macroKeys()[r], send = m_table->item(r, 1)->text();   // not trimmed: "say " waits for the rest
+                const QString type = static_cast<QComboBox *>(m_table->cellWidget(r, 2))->currentData().toString();
+                auto it = std::find_if(m_world->macros.begin(), m_world->macros.end(), [&](const World::Macro &m) { return m.name == name; });
+                if (send.isEmpty()) { if (it != m_world->macros.end()) m_world->macros.erase(it); }
+                else if (it != m_world->macros.end()) { it->send = send; it->type = type; }
+                else m_world->macros.append({name, type, send});
+            }
+            if (m_world->view) m_world->view->applyWorldKeys();
+            m_world->saveWorldFile();
+        });
+        auto *note = new QLabel("A plugin's key wins over a macro (Keys tab). On a Mac laptop, hold Fn for the "
+                                "F-keys, unless they are set as standard function keys in the keyboard settings.");
+        note->setWordWrap(true);
+        auto *layout = new QVBoxLayout(this);
+        layout->addWidget(m_table, 1);
+        layout->addWidget(note);
+        auto *row = new QHBoxLayout;
+        row->addStretch();
+        row->addWidget(save);
+        layout->addLayout(row);
+        refresh();
+    }
+    void refresh() override
+    {
+        for (int r = 0; r < m_table->rowCount(); ++r) {
+            World::Macro m{World::macroKeys()[r], "send_now", QString()};
+            for (const World::Macro &f : m_world->macros) if (f.name == m.name) m = f;
+            m_table->setItem(r, 1, new QTableWidgetItem(m.send));
+            auto *does = static_cast<QComboBox *>(m_table->cellWidget(r, 2));
+            does->setCurrentIndex(qMax(0, does->findData(m.type)));
+        }
+        m_table->resizeColumnToContents(0);
+        m_table->resizeColumnToContents(2);
+    }
+
+private:
+    World *m_world;
+    QTableWidget *m_table;
 };
 
 // Auto-login (MUSHclient's Configure > Connecting). The game's own password is changed in the game.
@@ -517,6 +580,7 @@ ConfigDialog::ConfigDialog(World *world, QWidget *parent) : QDialog(parent)
     m_tabs->addTab(new ItemsPage(world, Triggers, narrow), "Triggers");
     m_tabs->addTab(new ItemsPage(world, Timers, narrow), "Timers");
     m_tabs->addTab(new KeysPage(world), "Keys");
+    m_tabs->addTab(new MacrosPage(world), "Macros");
     m_tabs->addTab(new LoginPage(world), "Connecting");
     connect(m_tabs, &QTabWidget::currentChanged, this, [this](int i) { static_cast<Page *>(m_tabs->widget(i))->refresh(); });
     auto *close = new QPushButton("Close");

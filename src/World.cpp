@@ -111,6 +111,37 @@ const QStringList &World::keypadKeys()
     return keys;
 }
 
+// As MUSHclient's Configure > Macros (its MacroF2 ... commands); F1, F6 and Ctrl+F4 are its own keys
+const QStringList &World::macroKeys()
+{
+    static const QStringList keys = [] {
+        QStringList k;
+        for (int f : {2, 3, 4, 5, 7, 8, 9, 10, 11, 12}) k << QString("F%1").arg(f);
+        for (int f = 2; f <= 12; ++f) k << QString("F%1+Shift").arg(f);
+        for (int f : {2, 3, 5, 7, 8, 9, 10, 11, 12}) k << QString("F%1+Ctrl").arg(f);
+        return k;
+    }();
+    return keys;
+}
+
+QString World::macroAccelerator(const QString &name)
+{
+    const QStringList parts = name.split('+');
+    return parts.size() == 2 ? parts[1] + "+" + parts[0] : name;
+}
+
+QList<World::WorldKey> World::worldKeys() const
+{
+    QList<WorldKey> out;
+    if (keypadOn())
+        for (const QString &key : keypadKeys())
+            if (!keypad.value(key).isEmpty()) out.append({keypadAccelerator(key), keypad.value(key), 10});
+    for (const Macro &m : macros)
+        if (macroKeys().contains(m.name) && !m.send.isEmpty())
+            out.append({macroAccelerator(m.name), m.send, m.type == "replace" ? 1 : m.type == "insert" ? -1 : 10});
+    return out;
+}
+
 // MUSHclient keypad key names ("8", "Ctrl+.", "Ctrl++") as Accelerator names ("Numpad8", "Ctrl+Decimal", "Ctrl+Add")
 QString World::keypadAccelerator(QString name)
 {
@@ -153,6 +184,14 @@ bool World::loadWorldFile(const QString &path, QString *error)
                     if (xml.name() == u"send") send = xml.readElementText();
                     else xml.skipCurrentElement();
                 keypad[name] = send;
+            }
+        } else if (xml.name() == u"macros") {   // <macro name="F2" type="send_now"><send>...</send></macro>
+            while (xml.readNextStartElement()) {
+                Macro m{xml.attributes().value("name").toString(), xml.attributes().value("type").toString(), QString()};
+                while (xml.readNextStartElement())
+                    if (xml.name() == u"send") m.send = xml.readElementText();
+                    else xml.skipCurrentElement();
+                macros.append(m);
             }
         } else if (xml.name() == u"include") {
             const QXmlStreamAttributes a = xml.attributes();
@@ -378,6 +417,15 @@ QMap<QString, QString> World::worldItems() const
                 xml.writeAttribute("name", key);
                 if (!keypad.value(key).isEmpty()) xml.writeTextElement("send", keypad.value(key));
                 xml.writeEndElement();
+            }
+        });
+    if (!macros.isEmpty())
+        section("macros", [this](QXmlStreamWriter &xml) {
+            for (const Macro &m : macros) {
+                ItemWriter w({});
+                w.set("name", m.name);
+                w.set("type", m.type);
+                w.write(xml, "macro", m.send);
             }
         });
     section("variables", [w](QXmlStreamWriter &xml) {
@@ -796,6 +844,7 @@ void World::endMudLine()
 // whose sequence is not negative (Murmur has no plugin sequence: all are 5000).
 bool World::runMatchers(bool aliases, const QString &text, bool *omit, const QVariantList &styles)
 {
+    if (!optionOn(aliases ? "enable_aliases" : "enable_triggers")) return false;   // the world's and the plugins', as MUSHclient
     bool matched = false;
     m_stopTriggers = 0;
     for (int i = -1; i < int(m_plugins.size()); ++i) {   // by index: a script may unload a plugin
@@ -939,6 +988,7 @@ void World::fire(Plugin *p, const Matcher &m, const QRegularExpressionMatch &mat
 
 void World::checkTimers()
 {
+    if (!optionOn("enable_timers")) return;
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     checkTimers(m_worldScript.get(), now);
     for (size_t i = 0; i < m_plugins.size(); ++i)

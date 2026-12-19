@@ -34,6 +34,7 @@ public:
     // View (what the Lua API reaches in the window)
     QString commandText() const override { return m_input->text(); }
     void setCommandText(const QString &text) override { m_input->setText(text); }
+    QString pasteCommand(const QString &text) override { const QString was = m_input->selectedText(); m_input->insert(text); return was; }
     void selectCommand(int first, int last) override;
     QPair<int, int> commandSelection() const override;
     int commandCursor() const override { return m_input->cursorPosition() + 1; }
@@ -45,7 +46,7 @@ public:
     QStringList accelerators() const override;
     QList<Notepad *> notepads() const override;
     Notepad *newNotepad(const QString &title, bool activate) override;
-    void applyKeypad() override;
+    void applyWorldKeys() override;
     Selection outputSelection() const override;
     void setOutputSelection(const Selection &s) override;
     int scrollPosition() const override;
@@ -87,7 +88,8 @@ private:
     QAction *m_copy, *m_copyHtml, *m_selectAll, *m_find, *m_findNext, *m_font, *m_bigger, *m_smaller, *m_pluginsAct, *m_saveStateAct;
     QString m_findText;
     struct Accel { QShortcut *shortcut; QString send; int sendTo; QString pluginId; };
-    QMap<QString, Accel> m_accels;   // by MUSHclient key name
+    QMap<QString, Accel> m_accels;
+    QStringList m_worldKeys;   // ids of the accelerators applyWorldKeys set   // by MUSHclient key name
     QPlainTextEdit *m_output;
     CommandLine *m_input;
     struct LineRange { int start = -1, end = -1; };   // document positions of a piece of a MUD line

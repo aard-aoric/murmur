@@ -42,6 +42,8 @@ session() {   # $1 = session number
 <muclient><world id="$WORLD_ID" name="Test" site="127.0.0.1" port="$WPORT" player="tester"
   password="czNjcmV0O3g=" password_base64="y" connect_method="2" />
 <keypad><key name="8"><send>north</send></key><key name="1"></key><key name="Ctrl++"><send>down</send></key></keypad>
+<macros><macro name="F2" type="send_now"><send>wal fromF2</send></macro><macro name="F3+Shift" type="replace"><send>look </send></macro>
+<macro name="F5+Ctrl" type="insert"><send>INS</send></macro><macro name="look" type="replace"><send>look </send></macro></macros>
 <include name="NoSuchWorldPlugin.xml" plugin="y" />
 <aliases><alias name="wal" match="wal *" enabled="y" send_to="2"><send>WORLDALIAS %1</send></alias></aliases>
 <triggers><trigger match="Welcome to the fake MUD*" enabled="y" send_to="2" custom_colour="3"><send>WORLDTRIGGER</send></trigger>
@@ -94,6 +96,9 @@ session 1 --click 110,110 "$@" --rclick 900,500 \
   --exec '\\\print("NPSEND", (GetNotepadText("Alias: npal"):gsub("\r\n", "|"))) CloseNotepad("Alias: npal")' \
   --exec '\\\AppendToNotepad("left open", "changed: quitting must not stop to ask about saving it")' \
   --exec 'wal hi' \
+  --exec '\\\DoCommand("MacroF2") DoCommand("MacroShiftF3") local r = GetCommand() SetCommand("xy") DoCommand("MacroCtrlF5") print("MACROS", "[" .. r .. "]", GetCommand(), DoCommand("MacroF4"), GetAliasInfo("wal", 1), GetAliasInfo("wal", 2), GetAliasInfo("nope", 1)) SetCommand("")' \
+  --exec '\\\SetCommand("go north") SetCommandSelection(1, 2) local was = PasteCommand("walk") print("PASTE", was, GetCommand()) SetCommand("")' \
+  --exec '\\\SetOption("enable_aliases", 0)' --exec 'wal off' --exec '\\\SetOption("enable_aliases", 1)' \
   --exec '\\\print("WORLDVAR", GetVariable("wv")) AddAlias("cla", "cla", "cla sent", 1, "") AddAlias("tmpal", "tmpal", "x", 1 + 16384, "") SetVariable("wv2", "a<b \195\169 \240\159\152\128")' \
   --exec 'cla' \
   --exec '\\\SetAlphaOption("player", "renamed") SetOption("keypad_enable", 1) print("LOGINNAME", GetInfo(3))' \
@@ -194,6 +199,10 @@ check "notepads: write, replace, \\r\\n text, length, list, save, colour, close"
 check "alias send to notepad (append) adds a line each" 'has "NPSEND said one|said two|"'
 check "a changed notepad does not stop the quit (no save question)" 'grep -q "^NPSEND" "$T/client1.out"'
 check "world file alias fires"               'has "WORLDALIAS hi"'
+check "F-key macros: send now, replace, insert; MacroF4 unset; GetAliasInfo" 'has "WORLDALIAS fromF2" && has "MACROS [look ] xyINS 30054 wal * WORLDALIAS %1 nil"'
+check "PasteCommand replaces the selection, returns it" 'has "PASTE go walk north"'
+check "enable_aliases 0: aliases do not fire, the command goes to the game" 'mud "\"wal off\"" && ! has "WORLDALIAS off"'
+check "macros kept as they were (named one with its trailing space)" 'grep -qF "<send>look </send></macro></macros>" "$T/saved1.mcl"'
 check "world file trigger fires"             'has "WORLDTRIGGER"'
 check "world file timer fires"               'has "WORLDTIMER"'
 check "world file variable"                  'has "WORLDVAR from the world file"'

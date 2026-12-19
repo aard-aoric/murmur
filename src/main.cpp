@@ -164,7 +164,7 @@ int main(int argc, char *argv[])
         QTimer::singleShot(2000, &window, [&window, tab, text] {
             const QString shown = window.configDialog()->runTest(
                 tab == "Triggers" ? ConfigDialog::Triggers : tab == "Timers" ? ConfigDialog::Timers
-                : tab == "Keys" ? ConfigDialog::Keys : tab == "Connecting" ? ConfigDialog::Connecting : ConfigDialog::Aliases, text);
+                : tab == "Keys" ? ConfigDialog::Keys : tab == "Macros" ? ConfigDialog::Macros : tab == "Connecting" ? ConfigDialog::Connecting : ConfigDialog::Aliases, text);
             std::printf("CONFIGTEST %s\n", qPrintable(QString(shown).replace('\n', '|')));
             const QString snapshot = qEnvironmentVariable("MURMUR_SNAPSHOT");
             if (!snapshot.isEmpty()) window.configDialog()->grab().save(QString(snapshot).replace(".png", "-config.png"));
