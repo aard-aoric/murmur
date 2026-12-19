@@ -49,10 +49,20 @@ Each of the Aliases and Triggers tabs has a **Test** box:
 **Configure > Keys...**: the numpad keys' commands, with and without Ctrl, a **Keypad on** box, and
 the keys plugins use (a plugin's key wins over the keypad).
 
-**Configure > Macros...**: a command for each F-key MUSHclient offers (F2 to F12, with Shift or
-Ctrl), and what the key does with it: send it now, replace the command line, or insert it at the
-cursor. The world file's other macros (look, say, ...: MUSHclient's Game menu items) are kept as
-they are but not used.
+**Configure > Macros...**: a command for each macro key MUSHclient offers, and what the key does
+with it: send it now, replace the command line, or insert it at the cursor. The keys: F2 to F12
+(with Shift or Ctrl), and MUSHclient's named macros, which it fires with these keys:
+
+| Key | Macro | MUSHclient's default |
+|---|---|---|
+| Ctrl+L | look | `look ` in the command line |
+| Ctrl+T | take | `take ` in the command line |
+| Ctrl+W | whisper | `whisper ` in the command line |
+| Shift+Ctrl+N / S / U / W | north / south / up / west | sent at once |
+| Shift+Ctrl+Q | quit | `QUIT`, sent at once |
+
+The world file's other named macros (east, down, say, who, ...) have no key in MUSHclient; they are
+kept as they are.
 
 **Configure > Connecting...**: the auto-login: character name, password, how to log in, and text
 to send after logging in. This is what Murmur types for you; your password in the game is changed
@@ -81,7 +91,8 @@ bottom, Cmd/Ctrl F and G), the font items and Plugins....
 - **Keypad:** the numpad keys set in the world file's keypad (MUSHclient's keypad settings: 8 north,
   2 south, 5 look, ...) run their commands as if typed. Change them, or turn them off, in
   **Configure > Keys...**.
-- **Macros:** the F-keys set in **Configure > Macros...**. On a Mac laptop, hold Fn for the F-keys,
+- **Macros:** the F-keys and the named macros' keys (Ctrl+L look, ...) set in **Configure > Macros...**.
+  Ctrl is the Control key, also on macOS (not Command). On a Mac laptop, hold Fn for the F-keys,
   unless they are set as standard function keys in the keyboard settings.
 - **Plugin keys:** plugins bind keys with `Accelerator`. A plugin's key wins over the keypad and
   the macros;

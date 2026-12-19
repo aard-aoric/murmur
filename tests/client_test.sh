@@ -92,7 +92,7 @@ session 1 --click 110,110 "$@" --rclick 900,500 \
   --exec '\\\Simulate([[QUOTE he said "hi" \{ x]] .. "\n")' \
   --exec '\\\CallPlugin("aaaaaaaaaaaaaaaaaaaaaaaa", "probe_cmd")' \
   --exec '\\\SetAlphaOption("log_line_preamble_notes", "[%H:%M:%S] ") OpenLog(GetInfo(66) .. "logs\\lgtest.txt", false) Note("LOGGED NOTE") CloseLog() local f = io.open(GetInfo(66) .. "logs/lgtest.txt") local t = f:read("*a") f:close() print("LOGTIME", t:match("^%[%d%d:%d%d:%d%d%] LOGGED NOTE") ~= nil)' \
-  --exec '\\\local k = table.concat(AcceleratorList(), ",") Accelerator("Numpad8", "x") RestoreAccelerator("Numpad8") print("KEYPAD", k, table.concat(AcceleratorList(), ","):find("numpad8 = north") ~= nil)' \
+  --exec '\\\local k = table.concat(AcceleratorList(), ",") Accelerator("Numpad8", "x") RestoreAccelerator("Numpad8") print("KEYPAD", k, table.concat(AcceleratorList(), ","):find("numpad8 = north") ~= nil) print("NAMEDMACRO", table.concat(AcceleratorList(), ","):find("ctrl+l = look ", 1, true) ~= nil)' \
   --exec '\\\AppendToNotepad("np", "a\r\n", "b") local t = GetNotepadText("NP") ReplaceNotepad("np", "x") local f = GetInfo(66) .. "logs/np.txt" local saved = SaveNotepad("np", f) local h = io.open(f) local s = h:read("*a") h:close() os.remove(f) print("NOTEPAD", t == "a\r\nb", GetNotepadLength("np") == 1, #t == 4, table.concat(GetNotepadList(), ","), GetNotepadText("np"), saved, s, NotepadColour("np", "whitesmoke", "#102030"), NotepadColour("np", "nosuchcolour", "red"), NotepadReadOnly("np"), NotepadSaveMethod("np", 2), CloseNotepad("np"), GetNotepadList(), GetNotepadText("np") == "", ActivateNotepad("np"))' \
   --exec 'npal one' --exec 'npal two' \
   --exec '\\\print("NPSEND", (GetNotepadText("Alias: npal"):gsub("\r\n", "|"))) CloseNotepad("Alias: npal")' \
@@ -206,6 +206,7 @@ check "world file alias fires"               'has "WORLDALIAS hi"'
 check "F-key macros: send now, replace, insert; MacroF4 unset; GetAliasInfo" 'has "WORLDALIAS fromF2" && has "MACROS [look ] xyINS 30054 wal * WORLDALIAS %1 nil"'
 check "PasteCommand replaces the selection, returns it" 'has "PASTE go walk north"'
 check "enable_aliases 0: aliases do not fire, the command goes to the game" 'mud "\"wal off\"" && ! has "WORLDALIAS off"'
+check "named macro look on MUSHclient's key Ctrl+L" 'has "NAMEDMACRO true"'
 check "macros kept as they were (named one with its trailing space)" 'grep -qF "<send>look </send></macro></macros>" "$T/saved1.mcl"'
 check "world file trigger fires"             'has "WORLDTRIGGER"'
 check "world file timer fires"               'has "WORLDTIMER"'

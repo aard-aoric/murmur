@@ -441,8 +441,8 @@ private:
     QPlainTextEdit *m_plugins;
 };
 
-// The F-key macros (MUSHclient's Configure > Macros): a command, and what the key does with it.
-// The file's other macros (MUSHclient's Game menu items: look, say, ...) are kept as they are.
+// The macros with a key (MUSHclient's Configure > Macros): the F-keys and the named ones MUSHclient binds
+// (look Ctrl+L, ...): a command, and what the key does with it. Named ones without a key are kept as they are.
 class MacrosPage : public Page {
 public:
     explicit MacrosPage(World *world) : m_world(world)
@@ -453,7 +453,8 @@ public:
         m_table->verticalHeader()->hide();
         m_table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
         for (int r = 0; r < rows; ++r) {
-            auto *label = new QTableWidgetItem(World::macroAccelerator(World::macroKeys()[r]));
+            const QString name = World::macroKeys()[r], key = World::macroAccelerator(name);
+            auto *label = new QTableWidgetItem(key == name ? key : key + "  (" + name + ")");   // "Ctrl+L  (look)"
             label->setFlags(Qt::ItemIsEnabled);
             m_table->setItem(r, 0, label);
             auto *does = new QComboBox;

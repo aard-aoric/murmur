@@ -137,8 +137,8 @@ Menus, settings, aliases and triggers, keys, plugins and testing a plugin: see [
 ## Not supported yet
 
 - Only Lua plugins run (no VBScript, no Windows DLLs).
-- The world file's named macros (look, say, quit, ...) are kept but not used: Murmur has no Game
-  menu for them.
+- The world file's named macros without a key in MUSHclient (east, down, say, who, ...) are kept but
+  not used.
 - Accepted but ignored, with a one-time warning: `WindowFilter`, `WindowCreateImage`,
   `WindowTransformImage`, `WindowMergeImageAlpha`, `WindowGetImageAlpha`.
 - r2382's synthetic input bar (a multi-line command box): the layout plugin says so at start and

@@ -111,6 +111,12 @@ const QStringList &World::keypadKeys()
     return keys;
 }
 
+// Named macros MUSHclient fires with keys (its accelerator table: ID_GAME_LOOK Ctrl+L, ...); the other
+// named ones (east, down, say, who, ...) have no key there and are kept unused
+static const QList<QPair<QString, QString>> kNamedMacroKeys = {
+    {"look", "Ctrl+L"}, {"take", "Ctrl+T"}, {"whisper", "Ctrl+W"}, {"north", "Shift+Ctrl+N"},
+    {"south", "Shift+Ctrl+S"}, {"up", "Shift+Ctrl+U"}, {"west", "Shift+Ctrl+W"}, {"quit", "Shift+Ctrl+Q"}};
+
 // As MUSHclient's Configure > Macros (its MacroF2 ... commands); F1, F6 and Ctrl+F4 are its own keys
 const QStringList &World::macroKeys()
 {
@@ -119,6 +125,7 @@ const QStringList &World::macroKeys()
         for (int f : {2, 3, 4, 5, 7, 8, 9, 10, 11, 12}) k << QString("F%1").arg(f);
         for (int f = 2; f <= 12; ++f) k << QString("F%1+Shift").arg(f);
         for (int f : {2, 3, 5, 7, 8, 9, 10, 11, 12}) k << QString("F%1+Ctrl").arg(f);
+        for (const auto &named : kNamedMacroKeys) k << named.first;
         return k;
     }();
     return keys;
@@ -126,6 +133,8 @@ const QStringList &World::macroKeys()
 
 QString World::macroAccelerator(const QString &name)
 {
+    for (const auto &named : kNamedMacroKeys)
+        if (named.first == name) return named.second;
     const QStringList parts = name.split('+');
     return parts.size() == 2 ? parts[1] + "+" + parts[0] : name;
 }

@@ -3,6 +3,13 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.8.0 - 2026-12-20
+
+- **Named macros on MUSHclient's keys**: Ctrl+L look, Ctrl+T take, Ctrl+W whisper, Shift+Ctrl+N / S /
+  U / W north / south / up / west, Shift+Ctrl+Q quit, with the command and type from the world file;
+  also in **Configure > Macros...**. Ctrl is the Control key on macOS too. The README wrongly said
+  these were Game menu items: MUSHclient fires them with keys.
+
 ## 0.7.1 - 2026-12-20
 
 - **Windows fit on the screen**: the Plugins window, the Configuration window and the others are made

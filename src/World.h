@@ -125,10 +125,10 @@ public:
     bool keypadOn() const { return optionOn("keypad_enable"); }
     struct Macro { QString name, type, send; };   // <macro name="F2" type="send_now|replace|insert"><send>
     QList<Macro> macros;                       // all of the file's, in order; Murmur uses the F-key ones
-    static const QStringList &macroKeys();     // MUSHclient's F-key macro names: "F2", "F2+Shift", "F2+Ctrl"
-    static QString macroAccelerator(const QString &name);   // "F2+Shift" -> "Shift+F2"
+    static const QStringList &macroKeys();     // MUSHclient's macro names with a key: "F2", "F2+Shift", "F2+Ctrl", "look", ...
+    static QString macroAccelerator(const QString &name);   // "F2+Shift" -> "Shift+F2", "look" -> "Ctrl+L"
     struct WorldKey { QString key, send; int sendTo; };      // sendTo 10 execute, 1 replace the command, -1 insert
-    QList<WorldKey> worldKeys() const;         // the accelerators the world sets: keypad (when on) and F-key macros
+    QList<WorldKey> worldKeys() const;         // the accelerators the world sets: keypad (when on) and macros
     QString soundCueFile;                      // murmur.ini [sound] cue_file: each PlaySound / StopSound as a JSON line (phone relay)
     QStringList skipPlugins;                   // file names never loaded (Windows-only ones)
     QString statusText;                        // GetInfo(53)
