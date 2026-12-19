@@ -61,6 +61,8 @@ import_state=$T/import
 [plugins]
 load=aard_GMCP_handler.xml, ${TWX:+TextWindowX.xml, }$PWD/tests/plugins/Test_Probe.XML
 skip=Automatic_Backup.xml, plugin_list.xml, plugin_summary.xml, aard_package_update_checker.xml
+[sound]
+cue_file=cues.txt
 INI
   if [ -n "$STOP_SIGNAL" ]; then   # stopped by SIGTERM (docker stop) after 4 s instead of quitting by itself
     (cd "$T" && QT_QPA_PLATFORM=offscreen MURMUR_STDOUT=1 MURMUR_MUTE=1 MURMUR_MENU_LOG=1 "$APP" --size 1100x750 --quit-after 30 "$@" > "$T/client$1.out" 2>&1) &
@@ -86,7 +88,7 @@ session 1 --click 110,110 "$@" --rclick 900,500 \
   --exec '\\\Note("SCREENDRAW CHECK")' \
   --exec 'probe multi' \
   --exec '\\\Simulate("Tester echo> {end running}\n")' \
-  --exec '\\\PlaySound(0, "1beep.wav", false, 0, 0) PlaySound(0, "2beeps.wav", false, 0, 0) print("SOUNDS", GetSoundStatus(1), GetSoundStatus(2))' \
+  --exec '\\\PlaySound(0, "1beep.wav", false, 0, 0) PlaySound(0, "2beeps.wav", false, 0, 0) print("SOUNDS", GetSoundStatus(1), GetSoundStatus(2)) StopSound(2)' \
   --exec '\\\Simulate([[QUOTE he said "hi" \{ x]] .. "\n")' \
   --exec '\\\CallPlugin("aaaaaaaaaaaaaaaaaaaaaaaa", "probe_cmd")' \
   --exec '\\\SetAlphaOption("log_line_preamble_notes", "[%H:%M:%S] ") OpenLog(GetInfo(66) .. "logs\\lgtest.txt", false) Note("LOGGED NOTE") CloseLog() local f = io.open(GetInfo(66) .. "logs/lgtest.txt") local t = f:read("*a") f:close() print("LOGTIME", t:match("^%[%d%d:%d%d:%d%d%] LOGGED NOTE") ~= nil)' \
@@ -258,6 +260,7 @@ check "utils.hash is SHA-0 (as MUSHclient; DINV)" 'has "PROBE hash 0164b8a914cd2
 check "Get...Option on/off values are 1/0 (as MUSHclient)" 'has "PROBE option 1 "'
 check "script wildcards escaped (\\ and \")" 'has "PROBE quote [he said \"hi\" \\{ x]"'
 check "two sounds at once get two buffers"    'has "SOUNDS 1 1"'
+check "sound cues: play (relative to the client folder) and stop, one JSON line each" 'grep -qxF "{\"buffer\":1,\"loop\":false,\"pan\":0,\"play\":\"sounds/1beep.wav\",\"volume\":0}" "$T/cues.txt" && grep -qxF "{\"stop\":2}" "$T/cues.txt"'
 check "expand_variables: @name in match and send" 'has "PROBE expanded [Tester echo> ]" && ! has "Tester echo> {end running}"'
 check "full buffer scrolled back: text stays put" 'grep -qF "FULLSCROLL 50" "$T/client3.out"'
 check "plugins.ini: removed, added, turned off" 'grep -qF "PLUGINLIST false true false" "$T/client4.out"'

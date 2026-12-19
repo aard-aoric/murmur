@@ -12,7 +12,10 @@
 #include <QCryptographicHash>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFile>
 #include <QFileDialog>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QFontDatabase>
 #include <QFontDialog>
 #include <QInputDialog>
@@ -734,6 +737,21 @@ int L_FlushLog(lua_State *L) { if (world(L)->log) world(L)->log->flush(); return
 
 QSoundEffect *soundBuffers[10] = {};
 
+// murmur.ini [sound] cue_file: every sound played or stopped, one JSON line each, so another program
+// can play it elsewhere (the phone page in a browser). Emptied at the first sound after Murmur starts.
+void soundCue(World *w, const QJsonObject &cue)
+{
+    static QFile *file = nullptr;
+    if (w->soundCueFile.isEmpty()) return;
+    if (!file) {
+        file = new QFile(w->soundCueFile);
+        if (!file->open(QIODevice::WriteOnly | QIODevice::Truncate)) return;
+    }
+    if (!file->isOpen()) return;
+    file->write(QJsonDocument(cue).toJson(QJsonDocument::Compact) + '\n');
+    file->flush();
+}
+
 // A buffer is in use from play() until its sound ends. isPlaying() alone is false while the file
 // still loads, so two sounds started together (a campaign kill: Soundpack + other plugins) took
 // the same buffer and the second cut off the first.
@@ -767,7 +785,14 @@ int L_PlaySound(lua_State *L)
     fx->setLoopCount(optBool(L, 3) ? QSoundEffect::Infinite : 1);
     fx->setVolume(float(std::pow(10.0, qBound(-100.0, luaL_optnumber(L, 4, 0), 0.0) / 20.0)));
     fx->setMuted(qEnvironmentVariableIsSet("MURMUR_MUTE"));   // tests: plays (status, buffers) but silent
-    if (!file.isEmpty()) { fx->setProperty("busy", true); fx->play(); }
+    if (!file.isEmpty()) {
+        fx->setProperty("busy", true);
+        fx->play();
+        // the file relative to the client folder when it is inside it
+        const QString name = file.startsWith(world(L)->appDir) ? file.mid(world(L)->appDir.size()) : file;
+        soundCue(world(L), {{"play", name}, {"buffer", buffer}, {"loop", fx->loopCount() == QSoundEffect::Infinite},
+                            {"volume", qBound(-100.0, luaL_optnumber(L, 4, 0), 0.0)}, {"pan", qBound(-100.0, luaL_optnumber(L, 5, 0), 100.0)}});
+    }
     return pushCode(L, ec("eOK"));
 }
 int L_Sound(lua_State *L)   // Sound(file): plays it once, at full volume
@@ -782,6 +807,7 @@ int L_StopSound(lua_State *L)
     const int buffer = int(optLong(L, 1));
     for (int i = 0; i < 10; ++i)
         if (soundBuffers[i] && (buffer == 0 || buffer == i + 1)) { soundBuffers[i]->stop(); soundBuffers[i]->setProperty("busy", false); }
+    soundCue(world(L), {{"stop", buffer}});   // 0 = all
     return pushCode(L, ec("eOK"));
 }
 int L_GetSoundStatus(lua_State *L)   // -1 bad buffer, -2 free, 0 stopped, 1 playing (2 looping)

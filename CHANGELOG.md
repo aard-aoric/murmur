@@ -3,6 +3,13 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.7.0 - 2026-12-20
+
+- **Sound cues**: with `[sound]` `cue_file=sound-cues.txt` in `murmur.ini`, every sound a plugin plays
+  or stops is also written to that file as one JSON line (`{"play":"sounds/hit.wav","buffer":1,
+  "loop":false,"volume":0,"pan":0}`, `{"stop":0}`), for a program that plays them elsewhere, such
+  as a phone's browser when Murmur runs on a remote screen. Off unless set.
+
 ## 0.6.1 - 2026-12-19
 
 - The title bar shows the version: `Murmur 0.6.1 - Aardwolf`.

@@ -25,6 +25,7 @@ which wins over the world file.
 | Host and port | **Connection > Connection Settings...** (Aardwolf: `aardmud.org`, port 23, 4000 or 4010), for example when port 23 is blocked where you are | `[world]` `host=`, `port=` |
 | Input bar above the output (touch screens: a screen keyboard covers the bottom) | | `[display]` `input_position=top` |
 | Wider scroll bar, easier to grab with a finger | | `[display]` `scrollbar_width=28` |
+| Sound cues for another program (a phone page that plays the sounds in a browser): each `PlaySound` and `StopSound` as a JSON line; Murmur empties the file at its first sound after starting | | `[sound]` `cue_file=sound-cues.txt` |
 | Editor for the Plugins window's **Edit** and **New...** | | `[editor]` `command=code` (or `command=open -a BBEdit`) |
 
 Font sizes are in MUSHclient units: 12 looks like MUSHclient's 12. Without an `[editor]` command,

@@ -195,6 +195,7 @@ int main(int argc, char *argv[])
 
     if (checkFile.isEmpty()) window.show();
     world.skipPlugins = ini.value("plugins/skip").toStringList();
+    if (const QString cues = ini.value("sound/cue_file").toString(); !cues.isEmpty()) world.soundCueFile = inClient(cues);
     for (QString &s : world.skipPlugins) s = s.trimmed();
     // --check: only the plugin under test (and LoadPlugin refuses others, World::refusedPlugins).
     // Others would run with empty state and could write over their real data files when they close.
