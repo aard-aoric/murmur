@@ -42,6 +42,10 @@ using namespace LuaUtil;
 
 // ------------------------------------------------------------- output
 
+int L_GetTrace(lua_State *L) { lua_pushboolean(L, world(L)->trace); return 1; }
+// as MUSHclient's Lua SetTrace (optboolean, default on: SetTrace(0) is off), no note of its own
+int L_SetTrace(lua_State *L) { world(L)->trace = optBool(L, 1, true); return 0; }
+int L_TraceOut(lua_State *L) { auto *w = world(L); w->traceOut(w->current(), concatArgs(L)); return 0; }
 int L_Note(lua_State *L) { auto *w = world(L); w->noteRun(concatArgs(L), w->noteColour()); w->noteEnd(); return 0; }
 int L_Tell(lua_State *L) { auto *w = world(L); w->noteRun(concatArgs(L), w->noteColour()); return 0; }
 int L_print(lua_State *L) { auto *w = world(L); w->noteRun(concatArgs(L, " "), w->noteColour()); w->noteEnd(); return 0; }
@@ -827,6 +831,7 @@ const luaL_Reg kWorldLib[] = {
     {"EnableTimer", L_EnableTimer}, {"DeleteTimer", L_DeleteTimer}, {"IsTimer", L_IsTimer},
     {"ResetTimer", L_ResetTimer}, {"ResetTimers", L_ResetTimers}, {"GetTimerInfo", L_GetTimerInfo},
     {"GetTimerOption", L_GetTimerOption}, {"SetTimerOption", L_SetTimerOption},
+    {"GetTrace", L_GetTrace}, {"SetTrace", L_SetTrace}, {"TraceOut", L_TraceOut},
     {"Version", L_Version}, {"GetInfo", L_GetInfo}, {"CreateGUID", L_CreateGUID}, {"GetUniqueID", L_GetUniqueID},
     {"ColourNameToRGB", L_ColourNameToRGB}, {"RGBColourToName", L_RGBColourToName},
     {nullptr, nullptr}};

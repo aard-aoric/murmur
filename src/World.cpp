@@ -758,6 +758,16 @@ void World::noteRun(const QString &text, const QColor &fg, const QColor &bg,
     m_lineIsNote = true;
 }
 
+void World::traceOut(Plugin *p, const QString &message)
+{
+    if (!trace || m_inTrace) return;
+    m_inTrace = true;
+    const QString who = p && !p->isWorldScript ? QString("Plugin \"%1\": ").arg(p->name) : QString();
+    noteRun("TRACE: " + who + message, noteColour());
+    noteEnd();
+    m_inTrace = false;
+}
+
 void World::noteEnd()
 {
     m_lineIsNote = false;
@@ -871,6 +881,9 @@ bool World::runMatchers(bool aliases, const QString &text, bool *omit, const QVa
                 const int idx = aliases ? p->findAlias(m.name) : p->findTrigger(m.name);
                 if (idx >= 0) live.removeAt(idx);
             }
+            // as MUSHclient: an unlabelled item is shown by its pattern (its name here is made up: "*alias12")
+            traceOut(p, QString("Matched %1 %2").arg(aliases ? "alias" : "trigger",
+                                                     m.name.startsWith('*') ? '"' + m.match + '"' : m.name));
             fire(p, m, match, text, aliases, styles);
             if (!m.keepEvaluating || m_stopTriggers) break;
         }
@@ -1025,6 +1038,7 @@ void World::checkTimers(Plugin *p, qint64 now)
                                     : qint64((t.hour * 3600 + t.minute * 60 + t.second) * 1000);
             if (live.fireAt <= now) live.reset(now);
         }
+        traceOut(p, t.name.startsWith('*') ? "Fired unlabelled timer" : "Fired timer " + t.name);
         if (!t.send.isEmpty()) sendTo(p, t.sendTo, t.send, "Timer: " + t.name, t.variable);
         if (!t.script.isEmpty()) {
             bool found = false;

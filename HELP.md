@@ -73,6 +73,23 @@ From a plugin or the command line: `DoCommand("ConfigureAliases")`, `"ConfigureT
 `"ConfigureTimers"`, `"ConfigureKeypad"`, `"ConfigureMacros"`, `"ConfigureNameAndPassword"`,
 `"TestTrigger"`; `DoCommand("MacroF2")`, `"MacroShiftF2"`, `"MacroCtrlF2"` press a macro's key.
 
+### Trace
+
+To see which alias, trigger or timer handles something, from the world or any plugin, as in MUSHclient:
+type `\\\SetTrace(true)`, do the thing (type the command), then `\\\SetTrace(false)`. Each one that
+matches or fires shows a note:
+
+```
+TRACE: Plugin "MyPlugin": Matched alias "^aoe$"
+TRACE: Matched trigger LoginLine
+TRACE: Plugin "TestProbe": Fired timer probe_tick
+```
+
+An item with a label (name) is shown by it; one without, by its pattern in quotes. No `Plugin "..."`
+part: it is the world's own. A typed command with no "Matched alias" line went to the MUD as it is.
+Plugins' timers fire often, so keep trace on only for a moment. `GetTrace()` says whether it is on;
+`TraceOut("text")` adds a line of your own while it is.
+
 ### Notepads
 
 Plugins can open notepads (`AppendToNotepad`, `ReplaceNotepad`, ...): text windows of their own,

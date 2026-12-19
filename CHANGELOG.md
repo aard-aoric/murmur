@@ -3,6 +3,13 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.9.0 - 2026-12-20
+
+- **Trace**, as MUSHclient: `SetTrace(true)` shows a `TRACE:` note for each alias and trigger that
+  matches and each timer that fires, with the plugin it belongs to (`TRACE: Plugin "X": Matched alias
+  "..."`); `SetTrace(false)` stops it. `GetTrace()` and `TraceOut("text")` too. Finds which plugin
+  catches a command. See HELP.md, Trace.
+
 ## 0.8.1 - 2026-12-20
 
 Checked against Fiendish's MUSHclient, the one the Aardwolf package ships:

@@ -95,6 +95,10 @@ public:
     void noteEnd();            // ends the note line (Note = Tell + end)
     void warn(const QString &text);
     void error(const QString &text);
+    // Trace (MUSHclient's SetTrace / GetTrace / TraceOut): "TRACE: [Plugin "name": ]message" notes for the
+    // aliases and triggers that match and the timers that fire. p: whose item it is (world script: no prefix).
+    bool trace = false;
+    void traceOut(Plugin *p, const QString &message);
     QStringList *errorLog = nullptr;   // --check: every error() is also kept here
     QStringList *refusedPlugins = nullptr;   // --check: other plugins the tested one tried to load (not loaded)
     void send(const QByteArray &text, bool echo);
@@ -246,7 +250,8 @@ private:
     bool m_lineOpen = false;    // something already on the current output line
     bool m_lineIsNote = false;  // the open line holds a note (Tell) rather than MUD text
     bool m_serverEcho = false;
-    int m_stopTriggers = 0;     // StopEvaluatingTriggers: 1 = this plugin, 2 = all
+    int m_stopTriggers = 0;
+    bool m_inTrace = false;     // a trace note's own processing is not traced     // StopEvaluatingTriggers: 1 = this plugin, 2 = all
     int m_ttypeStep = 0;        // terminal type answers: name, ANSI, MTTS (as MUSHclient)
     QSet<int> m_agreedDo;       // options we said DO to
     QSet<int> m_agreedWill;     // options we said WILL to

@@ -96,6 +96,9 @@ session 1 --click 110,110 "$@" --rclick 900,500 \
   --exec '\\\AppendToNotepad("np", "a\r\n", "b") local t = GetNotepadText("NP") ReplaceNotepad("np", "x") local f = GetInfo(66) .. "logs/np.txt" local saved = SaveNotepad("np", f) local h = io.open(f) local s = h:read("*a") h:close() os.remove(f) print("NOTEPAD", t == "a\r\nb", GetNotepadLength("np") == 1, #t == 4, table.concat(GetNotepadList(), ","), GetNotepadText("np"), saved, s, NotepadColour("np", "whitesmoke", "#102030"), NotepadColour("np", "nosuchcolour", "red"), NotepadReadOnly("np"), NotepadSaveMethod("np", 2), CloseNotepad("np"), GetNotepadList(), GetNotepadText("np") == "", ActivateNotepad("np"))' \
   --exec 'npal one' --exec 'npal two' \
   --exec '\\\print("NPSEND", (GetNotepadText("Alias: npal"):gsub("\r\n", "|"))) CloseNotepad("Alias: npal")' \
+  --exec '\\\SetTrace() print("TRACEON", GetTrace())' --exec 'probe target' --exec 'Probe_Menu_Item:aaaaaaaaaaaaaaaaaaaaaaaa' \
+  --exec '\\\Simulate("Welcome back to the fake MUD\n")' \
+  --exec '\\\TraceOut("by hand") SetTrace(0) print("TRACEOFF", GetTrace())' --exec 'probe target' \
   --exec '\\\AppendToNotepad("left open", "changed: quitting must not stop to ask about saving it")' \
   --exec 'wal hi' \
   --exec '\\\DoCommand("MacroF2") DoCommand("MacroShiftF3") local r = GetCommand() SetCommand("xy") DoCommand("MacroCtrlF5") print("MACROS", "[" .. r .. "]", GetCommand(), DoCommand("MacroF4"), GetAliasInfo("wal", 1), GetAliasInfo("wal", 2), GetAliasInfo("nope", 1)) SetCommand("")' \
@@ -167,6 +170,12 @@ check "client said DO GMCP"                'mud "[253, 201]"'
 check "Core.Hello from the real handler"   'mud "Core.Hello"'
 check "Core.Supports.Set sent"             'mud "Core.Supports.Set"'
 check "GMCP stored, gmcp() via CallPlugin" 'has "ROOM=Test Room"'
+check "SetTrace() on, GetTrace"            'has "TRACEON true" && has "TRACEOFF false"'
+check "trace: unlabelled alias by pattern"  'has "TRACE: Plugin \"TestProbe\": Matched alias \"probe target\""'
+check "trace: labelled alias by name"       'has "TRACE: Plugin \"TestProbe\": Matched alias Probe_Menu_Item"'
+check "trace: unlabelled trigger by pattern" 'has "TRACE: Plugin \"TestProbe\": Matched trigger \"Welcome * fake MUD\""'
+check "TraceOut from the command line"      'has "TRACE: by hand"'
+check "SetTrace(0) stops it"                '[ "$(grep -c "Matched alias \"probe target\"" "$T/client1.out")" = 1 ]'
 check "BroadcastPlugin reached probe"      'has "PROBE broadcast 1 room.info from GMCP_handler"'
 check "alias + SetVariable + ColourNote"   'has "GMCPDebug: simple"'
 check "gmcpdebug shows next GMCP"          'has "Received GMCP: char.vitals"'
