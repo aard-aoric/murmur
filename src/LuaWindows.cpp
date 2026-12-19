@@ -862,7 +862,20 @@ int L_utils_utf8valid(lua_State *L)
     return 1;
 }
 
+// utils.base64encode(text, linebreaks) and world.Base64Encode(text, multiline): \r\n after every 76 characters
+int L_utils_base64encode(lua_State *L)
+{
+    const QByteArray encoded = toBytes(L, 1).toBase64();
+    QByteArray out;
+    for (qsizetype i = 0; i < encoded.size(); i += 76)
+        out += encoded.mid(i, 76) + (optBool(L, 2) && i + 76 < encoded.size() ? "\r\n" : "");
+    pushBytes(L, out);
+    return 1;
+}
+int L_utils_base64decode(lua_State *L) { pushBytes(L, QByteArray::fromBase64(toBytes(L, 1))); return 1; }
+
 const luaL_Reg kWindowLib[] = {
+    {"Base64Encode", L_utils_base64encode}, {"Base64Decode", L_utils_base64decode},
     {"WindowCreate", L_WindowCreate}, {"WindowShow", L_WindowShow}, {"WindowPosition", L_WindowPosition},
     {"WindowResize", L_WindowResize}, {"WindowSetZOrder", L_WindowSetZOrder}, {"WindowDelete", L_WindowDelete},
     {"WindowList", L_WindowList}, {"WindowInfo", L_WindowInfo},
@@ -1129,8 +1142,6 @@ QByteArray sha0Hex(const QByteArray &data)
 int L_utils_hash(lua_State *L) { pushBytes(L, sha0Hex(toBytes(L, 1))); return 1; }
 int L_utils_tohex(lua_State *L) { pushBytes(L, toBytes(L, 1).toHex().toUpper()); return 1; }
 int L_utils_fromhex(lua_State *L) { pushBytes(L, QByteArray::fromHex(toBytes(L, 1))); return 1; }
-int L_utils_base64encode(lua_State *L) { pushBytes(L, toBytes(L, 1).toBase64()); return 1; }
-int L_utils_base64decode(lua_State *L) { pushBytes(L, QByteArray::fromBase64(toBytes(L, 1))); return 1; }
 
 const luaL_Reg kWindowUtils[] = {
     {"timer", L_utils_timer}, {"utf8valid", L_utils_utf8valid},

@@ -108,7 +108,8 @@ static QString keypadKey(QString name)
     return (ctrl ? "Ctrl+" : "") + signs.value(name, "Numpad" + name);
 }
 
-// Reads the <world> element of a MUSHclient world file (.mcl) and its keypad. Plugins are not loaded from it.
+// Reads the <world> element of a MUSHclient world file (.mcl), its keypad, and its own aliases, triggers,
+// timers and variables (into the world script, as ImportXML). Plugins are not loaded from it.
 bool World::loadWorldFile(const QString &path, QString *error)
 {
     QFile f(path);
@@ -117,7 +118,8 @@ bool World::loadWorldFile(const QString &path, QString *error)
         return false;
     }
     worldFile = QFileInfo(path).absoluteFilePath();
-    QXmlStreamReader xml(Plugin::lenientXml(f.readAll()));
+    const QByteArray data = f.readAll();
+    QXmlStreamReader xml(Plugin::lenientXml(data));
     while (!xml.atEnd()) {
         xml.readNext();
         if (!xml.isStartElement()) continue;
@@ -161,6 +163,7 @@ bool World::loadWorldFile(const QString &path, QString *error)
         *error = QString("%1 line %2: %3").arg(path).arg(xml.lineNumber()).arg(xml.errorString());
         return false;
     }
+    m_worldScript->importXml(data);   // the world's own aliases, triggers, timers and variables
     return true;
 }
 
@@ -539,14 +542,16 @@ void World::endMudLine()
 // ---------------------------------------------------------------- triggers / aliases
 
 // Each plugin's list is checked on its own; a match that does not keep evaluating
-// only stops the rest of that plugin's list (as in MUSHclient).
+// only stops the rest of that plugin's list (as in MUSHclient). The world's own list (the world
+// file's, AddAlias from the command line) goes first, as MUSHclient's comes before every plugin
+// whose sequence is not negative (Murmur has no plugin sequence: all are 5000).
 bool World::runMatchers(bool aliases, const QString &text, bool *omit, const QVariantList &styles)
 {
     bool matched = false;
     m_stopTriggers = 0;
-    for (size_t i = 0; i < m_plugins.size(); ++i) {
-        Plugin *p = m_plugins[i].get();
-        if (!p->enabled) continue;
+    for (int i = -1; i < int(m_plugins.size()); ++i) {   // by index: a script may unload a plugin
+        Plugin *p = i < 0 ? m_worldScript.get() : m_plugins[size_t(i)].get();
+        if (!p->isWorldScript && !p->enabled) continue;
         const QVector<Matcher> list = aliases ? p->aliases : p->triggers;  // copy: scripts may edit
         for (const Matcher &m : list) {
             if (!m.enabled) continue;

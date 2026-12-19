@@ -227,9 +227,9 @@ only saves plugin state in Murmur: use Add... for that.
 ## Not supported yet
 
 - Only Lua plugins run (no VBScript, no Windows DLLs).
-- The world file's own aliases, triggers, timers and macros are not loaded, and aliases and
-  triggers added from the command line (`\\\AddAlias(...)`) never fire; plugins' ones work. No
-  window to edit them yet.
+- Saving the world's own aliases, triggers, timers and variables: the world file's ones work, but
+  ones added while playing (the package's `#alias {...} {...}` and `#trigger`, or `AddAlias`) last
+  only until Murmur quits. No window to edit them yet. The world file's macros are not loaded.
 - `PasteCommand`.
 - Accepted but ignored, with a one-time warning: `WindowFilter`, `WindowCreateImage`,
   `WindowTransformImage`, `WindowMergeImageAlpha`, `WindowGetImageAlpha`.

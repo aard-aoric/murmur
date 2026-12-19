@@ -41,7 +41,12 @@ session() {   # $1 = session number
 <?xml version="1.0" encoding="iso-8859-1"?>
 <muclient><world id="$WORLD_ID" name="Test" site="127.0.0.1" port="$WPORT" player="tester"
   password="czNjcmV0O3g=" password_base64="y" connect_method="2" />
-<keypad><key name="8"><send>north</send></key><key name="1"></key><key name="Ctrl++"><send>down</send></key></keypad></muclient>
+<keypad><key name="8"><send>north</send></key><key name="1"></key><key name="Ctrl++"><send>down</send></key></keypad>
+<include name="NoSuchWorldPlugin.xml" plugin="y" />
+<aliases><alias name="wal" match="wal *" enabled="y" send_to="2"><send>WORLDALIAS %1</send></alias></aliases>
+<triggers><trigger match="Welcome to the fake MUD*" enabled="y" send_to="2"><send>WORLDTRIGGER</send></trigger></triggers>
+<timers><timer name="wt" enabled="y" second="1" one_shot="y" send_to="2"><send>WORLDTIMER</send></timer></timers>
+<variables><variable name="wv">from the world file</variable></variables></muclient>
 XML
   cat > "$T/murmur.ini" <<INI
 [world]
@@ -85,7 +90,11 @@ session 1 --click 110,110 "$@" --rclick 900,500 \
   --exec 'npal one' --exec 'npal two' \
   --exec '\\\print("NPSEND", (GetNotepadText("Alias: npal"):gsub("\r\n", "|"))) CloseNotepad("Alias: npal")' \
   --exec '\\\AppendToNotepad("left open", "changed: quitting must not stop to ask about saving it")' \
+  --exec 'wal hi' \
+  --exec '\\\print("WORLDVAR", GetVariable("wv")) AddAlias("cla", "cla", "cla sent", 1, "")' \
+  --exec 'cla' \
   --exec '\\\print("LIBS", bit.test(6, 2), bit.clear(7, 2), utils.tohex(utils.md5("abc")))' \
+  --exec '\\\print("BASE64", Base64Encode("swordfish"), Base64Decode("c3dvcmRmaXNo"), Base64Encode(string.rep("a", 60), true):find("\r\n", 1, true))' \
   --exec '\\\package.path = "./casetest/?.lua;" .. package.path print("CASE", require("mixedcase"), io.open("CASETEST/MIXEDCASE.LUA") ~= nil, PlaySound(0, "1BEEP.WAV", false, 0, 0))' \
   --exec 'gmcpdebug 1' \
   --exec '\\\require "gmcphelper"; print("ROOM=" .. tostring(gmcp("room.info.name")))' \
@@ -174,6 +183,13 @@ check "RestoreAccelerator drops the key (r2382 splitscreen)" 'has "PROBE restore
 check "notepads: write, replace, \\r\\n text, length, list, save, colour, close" 'has "NOTEPAD true true true np x 1 x 1 0 1 true 1 nil true false"'
 check "alias send to notepad (append) adds a line each" 'has "NPSEND said one|said two|"'
 check "a changed notepad does not stop the quit (no save question)" 'grep -q "^NPSEND" "$T/client1.out"'
+check "world file alias fires"               'has "WORLDALIAS hi"'
+check "world file trigger fires"             'has "WORLDTRIGGER"'
+check "world file timer fires"               'has "WORLDTIMER"'
+check "world file variable"                  'has "WORLDVAR from the world file"'
+check "world file plugin include is not read as an XML include" '! grep -q "NoSuchWorldPlugin" "$T/client1.out"'
+check "Base64Encode / Base64Decode (the package's #alias uses it)" 'has "BASE64 c3dvcmRmaXNo swordfish 77"'
+check "AddAlias from the command line fires" 'mud "\"cla sent\"" && ! mud "\"cla\""'
 check "world file keypad keys are accelerators, Restore gives them back" 'grep "^KEYPAD" "$T/client1.out" | grep -F "numpad8 = north" | grep -F "ctrl+add = down" | grep -vF "numpad1" | grep -qF " true"'
 check "miniwindow: click -> down, up"      'has "PROBE hotspot down hs" && has "PROBE hotspot up hs left=true"'
 if [ -n "$TWX" ]; then

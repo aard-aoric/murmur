@@ -387,7 +387,7 @@ bool Plugin::parseXmlData(const QByteArray &data, const QString &path, QString *
             variables[var] = xml.readElementText().toUtf8();
         } else if (tag == u"script") {
             *script += xml.readElementText() + "\n";
-        } else if (tag == u"include") {
+        } else if (tag == u"include" && !boolAttr(a, "plugin", false)) {   // plugin="y": a world file's plugin
             // as MUSHclient's Load_One_Include_XML: $-names, else relative to the plugins folder
             QString inc = a.value("name").toString().trimmed();
             inc.replace("$PLUGINSDEFAULTDIR", world->pluginsDir.chopped(1))

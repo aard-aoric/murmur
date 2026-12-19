@@ -4,6 +4,12 @@ What changed in Murmur, newest first.
 
 ## 2026-12-19
 
+- **The world's own aliases, triggers, timers and variables**: the ones in the world file work
+  (MUSHclient's are checked before the plugins' ones, and so are Murmur's), and so do ones added
+  while playing: the package's `#alias {...} {...}` and `#trigger {...} {...}`, or `AddAlias`
+  from the command line, which never fired before. Not saved yet: they last until Murmur quits.
+- `Base64Encode` and `Base64Decode` (the package's `#alias` uses them), and the line-break
+  argument of `utils.base64encode`.
 - **Notepads**: `SendToNotepad`, `AppendToNotepad`, `ReplaceNotepad`, `GetNotepadText`,
   `GetNotepadLength`, `GetNotepadList`, `ActivateNotepad`, `CloseNotepad`, `SaveNotepad`,
   `NotepadSaveMethod`, `NotepadReadOnly`, `NotepadColour`, `NotepadFont`, `MoveNotepadWindow`,
