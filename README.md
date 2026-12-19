@@ -1,40 +1,46 @@
 # Murmur
 
-A native client for macOS and Linux that runs the Aardwolf MUSHclient
-package and other MUSHclient plugins without Windows or Wine. It re-implements MUSHclient's Lua
-API in Qt 6 and C++; MUSHclient's own source (github.com/nickgammon/mushclient) and Fiendish's
-fork that the Aardwolf package ships (github.com/fiendish/mushclient) are the behaviour reference.
+A native client for macOS and Linux that runs the Aardwolf MUSHclient package and other
+MUSHclient plugins without Windows or Wine. It re-implements MUSHclient's Lua API in Qt 6 and C++;
+MUSHclient's own source (github.com/nickgammon/mushclient) and Fiendish's fork that the Aardwolf
+package ships (github.com/fiendish/mushclient) are the behaviour reference.
 
 This repository holds only Murmur itself. The plugins come from the Aardwolf MUSHclient package,
 which you download separately and import.
 
-**Tested on:** macOS on Apple Silicon (played on daily), Ubuntu 24.04 on arm64 and x86_64 (the
-offline tests). Murmur also runs on Linux: it was played live on Ubuntu 24.04 arm64 in Docker,
-on a virtual screen without sound. With a VNC viewer such as noVNC, that setup can be played from
-a phone's browser; this repository does not include it. **Warning:** a VNC session controls your
-logged-in character, so keep its port on your own network with a password, never open to the
-internet.
+Murmur was written mostly with Claude (Anthropic's AI), as a way to give back to the Aardwolf
+community. It is provided as is, under the MIT licence. Issues and reports are welcome, but no
+support or fixes are promised.
 
-**Untested:** macOS on Intel, Fedora, Arch. Their scripts are written but have never been run;
-if you try one, please open an issue saying whether it worked.
+**Contents:** [Where it runs](#where-it-runs) · [Install](#install) · [Using Murmur](#using-murmur) ·
+[Plugins](#plugins) · [Not supported yet](#not-supported-yet) · [Development](#development)
 
-**About:** Murmur was written mostly with Claude (Anthropic's AI), as a way to give back to the
-Aardwolf community. It is provided as is, under the MIT licence. Issues and reports are welcome,
-but no support or fixes are promised.
+## Where it runs
+
+| System | Status |
+|---|---|
+| macOS, Apple Silicon | tested, played on daily |
+| Ubuntu 24.04, arm64 and x86_64 | offline tests pass; played live on arm64 in Docker (virtual screen, no sound) |
+| macOS on Intel, Fedora, Arch | **untested**: the scripts are written but never run. If you try one, please open an issue saying whether it worked |
+
+With a VNC viewer such as noVNC, a Linux setup can be played from a phone's browser; this
+repository does not include it. **Warning:** a VNC session controls your logged-in character, so
+keep its port on your own network with a password, never open to the internet.
+
+## Install
 
 ```
- Before you start          Quick start
- ───────────────           ───────────────────────────────────────────────
- terminal, git,      ──►   1 build  ──►  2 import the package  ──►  3 play
- (macOS: Homebrew)         quick-start/<your system>.sh   import.sh   ./run.sh
+ 1 tools             2 get Murmur          3 build               4 import              5 play
+ terminal, git  ──►  + the package   ──►   quick-start/     ──►  quick-start/    ──►   ./run.sh
+ (macOS: brew)       (_no_install.zip)     <system>.sh           import.sh
 ```
 
-## Before you start
+### 1. Tools
 
 Murmur is built on your own computer from this source, so it needs a few tools first. Skip
 anything you already have.
 
-### macOS (Apple Silicon; Intel untested)
+**macOS** (Apple Silicon; Intel untested)
 
 1. **Open Terminal**: press Cmd+Space, type `Terminal`, press Return. Every command below goes there.
 2. **Install Homebrew**, the package manager that installs Qt, CMake and Ninja for Murmur:
@@ -49,10 +55,11 @@ anything you already have.
    - At the end it prints **Next steps**: run the commands it lists there, so Terminal can find `brew`.
 3. **Check**: `brew --version` and `git --version` both print a version.
 
-### Linux
+**Linux**
 
 1. **Open a terminal** from your desktop's app menu.
-2. **Install git** (the quick-start scripts install everything else):
+2. **Install git** (the build scripts install everything else). Your account needs `sudo` rights:
+   the build scripts install packages with it.
 
    | System | Command |
    |---|---|
@@ -60,104 +67,106 @@ anything you already have.
    | Fedora | `sudo dnf install git` |
    | Arch, Manjaro, EndeavourOS | `sudo pacman -S git` |
 
-   Your account needs `sudo` rights: the quick-start scripts install packages with it.
+### 2. Get Murmur and the Aardwolf package
 
-### Everyone: get Murmur and the Aardwolf package
+```sh
+git clone https://github.com/aard-aoric/murmur.git
+cd murmur
+```
 
-1. **Get Murmur:**
+Run every later command from this `murmur` folder.
 
-   ```sh
-   git clone https://github.com/aard-aoric/murmur.git
-   cd murmur
-   ```
+Then download the **Aardwolf MUSHclient package** from
+[github.com/fiendish/aardwolfclientpackage/releases/latest](https://github.com/fiendish/aardwolfclientpackage/releases/latest):
+the file ending in **`_no_install.zip`** (for example `Aardwolf_MUSHclient_r2382_no_install.zip`),
+not the `.exe`. Leave it zipped. Murmur was tested with r2382.
 
-   Run every later command from this `murmur` folder.
-2. **Download the Aardwolf MUSHclient package**: from
-   [github.com/fiendish/aardwolfclientpackage/releases/latest](https://github.com/fiendish/aardwolfclientpackage/releases/latest),
-   get the file ending in **`_no_install.zip`** (for example `Aardwolf_MUSHclient_r2382_no_install.zip`),
-   not the `.exe`. Leave it zipped. Murmur was tested with r2382. Its new synthetic input bar
-   (a multi-line command box) is not supported yet: the layout plugin says so at start and you
-   keep the normal input line.
+### 3. Build
 
-## Quick start
+Run the script for your system. It installs Qt 6, CMake, Ninja and the rest, then builds Murmur.
 
-1. **Build Murmur** with the script for your system (installs Qt 6, CMake, Ninja and the rest):
-
-   | System | Script |
-   |---|---|
-   | macOS | `quick-start/macos.sh` |
-   | Debian, Ubuntu | `quick-start/debian-ubuntu.sh` |
-   | Fedora (untested) | `quick-start/fedora.sh` |
-   | Arch, Manjaro, EndeavourOS (untested) | `quick-start/arch.sh` |
-   | anything else | install Qt 6 (Widgets, Network, Multimedia), CMake, Ninja, SQLite 3, zlib, rsync, unzip, then `quick-start/build.sh` |
-
-2. **Import the package** you downloaded:
-
-   ```sh
-   quick-start/import.sh ~/Downloads/Aardwolf_MUSHclient_r2382_no_install.zip
-   ```
-
-   Moving from MUSHclient? Give it your MUSHclient folder instead of the zip: it also copies the
-   mapper database, preferences, every plugin's saved settings and your auto-login. It only reads
-   from that folder.
-
-3. **Play:** `./run.sh`. With a fresh package, type your character name and password when the
-   game asks (the package's world file has no login saved).
-
-**Updating Murmur:** `git pull`, then `./run.sh` (it rebuilds what changed).
-
-**Desktop shortcut** (optional, after step 2): `quick-start/shortcut.sh` puts a **Murmur** icon on
-your Desktop that starts `./run.sh` without a terminal. Run it again if you move the `murmur` folder.
-
-| System | Makes |
+| System | Script |
 |---|---|
-| macOS | `~/Desktop/Murmur.app`: says so instead of starting a second copy; `run/last-launch.log` has the output if it does not start. The first time, click **Open** if macOS asks. For an icon: copy an image, select the app, **File > Get Info**, click the small icon at the top, paste |
-| Linux (untested) | a menu entry and a Desktop icon (`murmur.desktop`); on GNOME, right click the Desktop icon once, **Allow Launching** |
+| macOS | `quick-start/macos.sh` |
+| Debian, Ubuntu | `quick-start/debian-ubuntu.sh` |
+| Fedora (untested) | `quick-start/fedora.sh` |
+| Arch, Manjaro, EndeavourOS (untested) | `quick-start/arch.sh` |
+| anything else | install Qt 6 (Widgets, Network, Multimedia), CMake, Ninja, SQLite 3, zlib, rsync, unzip, then `quick-start/build.sh` |
 
-`run/client/` (not in git) is Murmur's client folder (`GetInfo(66)`): the package's plugins
-(`worlds/plugins/`, `lua/`, `socket/`, `sounds/`), the world file, the mapper database,
-preferences and plugin state. Murmur reads nothing from the package or MUSHclient afterwards.
+### 4. Import the package
+
+```sh
+quick-start/import.sh ~/Downloads/Aardwolf_MUSHclient_r2382_no_install.zip
+```
+
+**Moving from MUSHclient?** Give it your MUSHclient folder instead of the zip: it also copies the
+mapper database, preferences, every plugin's saved settings and your auto-login. It only reads
+from that folder.
 
 | Command | Does |
 |---|---|
 | `quick-start/import.sh <zip or folder>` | first import: copies what is not there yet |
 | `quick-start/import.sh <zip or folder> --code` | refresh plugins, `lua/`, `socket/`, `sounds/`; Murmur's data stays |
 | `quick-start/import.sh <zip or folder> --force` | refresh everything, data too (replaces Murmur's data) |
-| `quick-start/shortcut.sh` | Desktop shortcut that starts `./run.sh` (macOS app, Linux menu entry + Desktop icon) |
-| `tests/client_test.sh` | offline test against a fake MUD (two sessions; needs step 2) |
 
-Fonts: `run/client/murmur.ini` `[display]` overrides the world file's fonts, sizes in MUSHclient
-units (12 looks like MUSHclient's 12):
+### 5. Play
 
-```ini
-[display]
-output_font=Andale Mono
-output_font_size=12
-; input_font=..., input_font_size=... for the command line
-```
+`./run.sh`. With a fresh package, type your character name and password when the game asks (the
+package's world file has no login saved).
 
-On a touch screen (for example Murmur over VNC on a phone), two more `[display]` settings help:
+**Updating Murmur:** `git pull`, then `./run.sh` (it rebuilds what changed).
 
-```ini
-; the input bar above the output (a screen keyboard covers the bottom)
-input_position=top
-; the output's scroll bar this many pixels wide, easier to grab with a finger
-scrollbar_width=28
-```
+**Desktop shortcut** (optional): `quick-start/shortcut.sh` puts a **Murmur** icon on your Desktop
+that starts `./run.sh` without a terminal. Run it again if you move the `murmur` folder.
 
-**View > Font...**, **Bigger Text** (Cmd/Ctrl +) and **Smaller Text** (Cmd/Ctrl -) change the output font
-while you play; the choice is kept in `run/client/window.ini` and wins over `murmur.ini`.
+| System | Makes |
+|---|---|
+| macOS | `~/Desktop/Murmur.app`: says so instead of starting a second copy; `run/last-launch.log` has the output if it does not start. The first time, click **Open** if macOS asks. For an icon: copy an image, select the app, **File > Get Info**, click the small icon at the top, paste |
+| Linux (untested) | a menu entry and a Desktop icon (`murmur.desktop`); on GNOME, right click the Desktop icon once, **Allow Launching** |
 
-**Connection > Connection Settings...** sets the host and port (Aardwolf: `aardmud.org`, port 23,
-4000 or 4010), for example when port 23 is blocked where you are. The choice is kept in
-`run/client/window.ini` and wins over the world file and `murmur.ini` (`[world] host=`, `port=`).
+## Using Murmur
+
+### The client folder
+
+`run/client/` (not in git) is Murmur's client folder (`GetInfo(66)`): the package's plugins
+(`worlds/plugins/`, `lua/`, `socket/`, `sounds/`), the world file `worlds/Aardwolf.mcl`, the
+mapper database, preferences and plugin state. After the import, Murmur reads nothing from the
+package or MUSHclient.
+
+### Settings
+
+Choices made in the menus are kept in `run/client/window.ini` and win over `run/client/murmur.ini`,
+which wins over the world file.
+
+| Setting | In the menus | In `murmur.ini` |
+|---|---|---|
+| Output font | **View > Font...**, **Bigger Text** (Cmd/Ctrl +), **Smaller Text** (Cmd/Ctrl -) | `[display]` `output_font=Andale Mono`, `output_font_size=12` |
+| Input font | | `[display]` `input_font=`, `input_font_size=` |
+| Host and port | **Connection > Connection Settings...** (Aardwolf: `aardmud.org`, port 23, 4000 or 4010), for example when port 23 is blocked where you are | `[world]` `host=`, `port=` |
+| Input bar above the output (touch screens: a screen keyboard covers the bottom) | | `[display]` `input_position=top` |
+| Wider scroll bar, easier to grab with a finger | | `[display]` `scrollbar_width=28` |
+| Editor for the Plugins window's **Edit** and **New...** | | `[editor]` `command=code` (or `command=open -a BBEdit`) |
+
+Font sizes are in MUSHclient units: 12 looks like MUSHclient's 12. Without an `[editor]` command,
+Murmur uses the system's text editor on macOS (TextEdit unless you changed it) and the default app
+for `.xml` files elsewhere.
+
+### Right-click menu
 
 Right click on the text: Copy, Copy as HTML (coloured text, or its HTML source in a plain editor),
 the plugins' menu items (aliases with `menu="y"`, which MUSHclient shows on Ctrl+click, e.g. the
 Aardwolf package's Copy With Colour), Select All, Find... / Find Next (searches up from the
 bottom, Cmd/Ctrl F and G), the font items and Plugins....
 
-### Plugins
+### Keys
+
+- **Keypad:** the numpad keys set in the world file's keypad (MUSHclient's keypad settings: 8 north,
+  2 south, 5 look, ...) run their commands as if typed. `keypad_enable="n"` in the world file turns
+  them off.
+- **Plugin keys:** plugins bind keys with `Accelerator`. A plugin's key wins over the keypad;
+  `RestoreAccelerator` gives it back.
+
+## Plugins
 
 **Plugins > Plugins...** lists every loaded plugin, like MUSHclient's File > Plugins:
 
@@ -172,59 +181,79 @@ bottom, Cmd/Ctrl F and G), the font items and Plugins....
 | **Test** | runs the selected plugin's file alone and lists what went wrong | |
 | **Info** (or a double click) | shows the plugin's description | |
 
-**Edit** and **New...** use `command=` under `[editor]` in `run/client/murmur.ini` (for example
-`command=code`, or `command=open -a BBEdit`); without it, the system's text editor on macOS
-(TextEdit unless you changed it) and the default app for `.xml` files elsewhere.
-
-**Test** starts Murmur again, hidden and offline, with only that plugin and a throwaway state
-folder, for 2 seconds. It reports whether the plugin loads, any errors while it starts and closes,
-calls to functions defined nowhere (a typo, or a MUSHclient function Murmur lacks), and calls to
-functions Murmur accepts but ignores. Plugins it loads itself (`LoadPlugin`, for example the package's
-`checkplugin`) are not loaded in a test; the report names them. The plugin really runs: files it
-writes itself are real.
-The same test from a terminal, in `run/client`: `../../build/Murmur.app/Contents/MacOS/Murmur
---check worlds/plugins/File.xml` (Linux: `../../build/Murmur`); it exits with 1 when the plugin fails.
-
-Murmur keeps these choices in `run/client/plugins.ini` and never changes the world file. At
-start it loads the world file's plugins, minus the ones removed, plus the ones added, then turns
-off the ones switched off. To go back to the world file's list, delete `plugins.ini`.
+Murmur keeps these choices in `run/client/plugins.ini` and never changes the world file. At start
+it loads the world file's plugins, minus the ones removed, plus the ones added, then turns off the
+ones switched off. To go back to the world file's list, delete `plugins.ini`.
 
 **Plugins > Save Plugin State** saves every plugin's state now (their saved variables), like
 saving in MUSHclient. Murmur also saves it when it quits, including on `SIGTERM` or `SIGINT`
 (`docker stop`, `kill`, Ctrl+C in a terminal); only a client that is killed outright or crashes
 loses what plugins changed since their last save.
 
-Other ways, in text files (while Murmur is closed):
+### Testing a plugin
+
+**Test** starts Murmur again, hidden and offline, with only that plugin and a throwaway state
+folder, for 2 seconds. It reports whether the plugin loads, any errors while it starts and closes,
+calls to functions defined nowhere (a typo, or a MUSHclient function Murmur lacks), and calls to
+functions Murmur accepts but ignores. Plugins it loads itself (`LoadPlugin`, for example the
+package's `checkplugin`) are not loaded in a test; the report names them. The plugin really runs:
+files it writes itself are real.
+
+The same test from a terminal, in `run/client`:
+`../../build/Murmur.app/Contents/MacOS/Murmur --check worlds/plugins/File.xml` (Linux:
+`../../build/Murmur`). It exits with 1 when the plugin fails.
+
+### Other ways to load plugins
+
+In text files, while Murmur is closed:
 
 - add or drop an `<include name="File.xml" plugin="y" />` line in the plugin list of
   `run/client/worlds/Aardwolf.mcl`
 - add a file name to `skip=` under `[plugins]` in `run/client/murmur.ini`: other plugins still
   see it installed, but nothing in it runs (for Windows-only plugins)
 
-From a plugin or the command line (Lua after the script prefix `\\\`, three backslashes),
-until Murmur quits: `LoadPlugin("File.xml")` loads a file; `ReloadPlugin("<id>")`,
+From a plugin or the command line (Lua after the script prefix `\\\`, three backslashes), until
+Murmur quits: `LoadPlugin("File.xml")` loads a file; `ReloadPlugin("<id>")`,
 `EnablePlugin("<id>", false)` and `UnloadPlugin("<id>")` take the plugin's id (the `id="..."` in
 its file), not its name. A plugin that saves the world file so that a load lasts (`Save("")`)
 only saves plugin state in Murmur: use Add... for that.
 
-Not implemented yet (a plugin that calls them gets a one-time warning): `WindowFilter`,
-`WindowCreateImage`, `WindowImageOp`, `WindowTransformImage`, `WindowMergeImageAlpha`,
-`WindowGetImageAlpha`. Only Lua plugins run (no VBScript, no Windows DLLs).
+## Not supported yet
 
-## Layout
+- Only Lua plugins run (no VBScript, no Windows DLLs).
+- The world file's own aliases, triggers, timers and macros (plugins' ones work), and a window to
+  edit them.
+- The notepad functions (`AppendToNotepad`, `ReplaceNotepad`, ...) and `PasteCommand`.
+- Accepted but ignored, with a one-time warning: `WindowFilter`, `WindowCreateImage`,
+  `WindowTransformImage`, `WindowMergeImageAlpha`, `WindowGetImageAlpha`.
+- r2382's synthetic input bar (a multi-line command box): the layout plugin says so at start and
+  you keep the normal input line.
+
+## Development
+
+`tests/client_test.sh` runs an offline test against a fake MUD (two sessions; needs the import,
+step 4). What changed in each release: [CHANGELOG.md](CHANGELOG.md).
 
 | Path | What |
 |---|---|
+| `src/main.cpp` | start-up, `murmur.ini`, test options (`--exec`, `--check`, ...) |
+| `src/MainWindow.*` | the window: menus, input line, accelerators and keypad |
+| `src/OutputArea.*` | text + miniwindows, layout, hotspot mouse handling, menus |
+| `src/World.*` | lines, triggers, aliases, commands, telnet options, plugin list, world file |
+| `src/Plugin.*` | plugin XML + one Lua state per plugin |
+| `src/PluginsDialog.*` | the Plugins window |
+| `src/PluginCheck.*` | the plugin test (`--check`) |
 | `src/Telnet.*` | socket + IAC/SB parsing |
 | `src/Ansi.*` | colour codes to styled runs |
-| `src/World.*` | lines, triggers, aliases, commands, telnet options, plugin list |
-| `src/Plugin.*` | plugin XML + one Lua state per plugin |
 | `src/LuaApi.*` | the MUSHclient functions (`Note`, `CallPlugin`, ...) |
+| `src/LuaView.cpp` | command line, output selection, scrolling, `Accelerator`, status bar, fonts |
 | `src/LuaWindows.cpp` | `Window*`, options, sounds, logging, line info |
+| `src/LuaAsync.cpp` | `llthreads2` for the package's `async.lua` (background HTTP) |
 | `src/LuaRex.cpp` | the `rex` (PCRE) library |
 | `src/LuaUtil.*` | helpers shared by the Lua API files |
+| `src/WinCompat.*` | Windows functions plugins call through LuaJIT's `ffi.C` |
 | `src/MiniWindow.*` | one miniwindow (drawing), port of MUSHclient's CMiniWindow |
-| `src/OutputArea.*` | text + miniwindows, layout, hotspot mouse handling, menus |
 | `src/miniwin_flags.inc` | the `miniwin` table, generated from MUSHclient's source |
 | `src/error_codes.inc` | generated from MUSHclient's `help.db` |
+| `src/templates/` | the Plugins window's **New...** template |
 | `third_party/` | LuaJIT 2.1, LPeg, lsqlite3, LuaSocket - see `third_party/README.md` |
