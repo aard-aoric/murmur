@@ -40,7 +40,8 @@ session() {   # $1 = session number
   cat > "$T/test.mcl" <<XML
 <?xml version="1.0" encoding="iso-8859-1"?>
 <muclient><world id="$WORLD_ID" name="Test" site="127.0.0.1" port="$WPORT" player="tester"
-  password="czNjcmV0O3g=" password_base64="y" connect_method="2" /></muclient>
+  password="czNjcmV0O3g=" password_base64="y" connect_method="2" />
+<keypad><key name="8"><send>north</send></key><key name="1"></key><key name="Ctrl++"><send>down</send></key></keypad></muclient>
 XML
   cat > "$T/murmur.ini" <<INI
 [world]
@@ -79,6 +80,7 @@ session 1 --click 110,110 "$@" --rclick 900,500 \
   --exec '\\\Simulate([[QUOTE he said "hi" \{ x]] .. "\n")' \
   --exec '\\\CallPlugin("aaaaaaaaaaaaaaaaaaaaaaaa", "probe_cmd")' \
   --exec '\\\SetAlphaOption("log_line_preamble_notes", "[%H:%M:%S] ") OpenLog(GetInfo(66) .. "logs\\lgtest.txt", false) Note("LOGGED NOTE") CloseLog() local f = io.open(GetInfo(66) .. "logs/lgtest.txt") local t = f:read("*a") f:close() print("LOGTIME", t:match("^%[%d%d:%d%d:%d%d%] LOGGED NOTE") ~= nil)' \
+  --exec '\\\local k = table.concat(AcceleratorList(), ",") Accelerator("Numpad8", "x") RestoreAccelerator("Numpad8") print("KEYPAD", k, table.concat(AcceleratorList(), ","):find("numpad8 = north") ~= nil)' \
   --exec '\\\print("LIBS", bit.test(6, 2), bit.clear(7, 2), utils.tohex(utils.md5("abc")))' \
   --exec '\\\package.path = "./casetest/?.lua;" .. package.path print("CASE", require("mixedcase"), io.open("CASETEST/MIXEDCASE.LUA") ~= nil, PlaySound(0, "1BEEP.WAV", false, 0, 0))' \
   --exec 'gmcpdebug 1' \
@@ -165,6 +167,7 @@ check "miniwindow: pixel colour"           'has "PROBE pixel blue true"'
 check "WindowImageOp fills with an image (r2382 mapper)" 'has "PROBE imageop red true"'
 check "GetWorldID (r2382 mapper)"          'has "PROBE worldid $WORLD_ID"'
 check "RestoreAccelerator drops the key (r2382 splitscreen)" 'has "PROBE restore 0 true"'
+check "world file keypad keys are accelerators, Restore gives them back" 'grep "^KEYPAD" "$T/client1.out" | grep -F "numpad8 = north" | grep -F "ctrl+add = down" | grep -vF "numpad1" | grep -qF " true"'
 check "miniwindow: click -> down, up"      'has "PROBE hotspot down hs" && has "PROBE hotspot up hs left=true"'
 if [ -n "$TWX" ]; then
   check "TextWindowX window via PPI"         'has "TWX true true"'

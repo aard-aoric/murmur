@@ -98,7 +98,16 @@ bool World::connectToMud()
 
 // ---------------------------------------------------------------- world file
 
-// Reads the <world> element of a MUSHclient world file (.mcl). Plugins are not loaded from it.
+// MUSHclient keypad key names ("8", "Ctrl+.", "Ctrl++") as Accelerator names ("Numpad8", "Ctrl+Decimal", "Ctrl+Add")
+static QString keypadKey(QString name)
+{
+    const bool ctrl = name.startsWith("Ctrl+");
+    if (ctrl) name = name.mid(5);
+    static const QMap<QString, QString> signs{{".", "Decimal"}, {"/", "Divide"}, {"*", "Multiply"}, {"-", "Subtract"}, {"+", "Add"}};
+    return (ctrl ? "Ctrl+" : "") + signs.value(name, "Numpad" + name);
+}
+
+// Reads the <world> element of a MUSHclient world file (.mcl) and its keypad. Plugins are not loaded from it.
 bool World::loadWorldFile(const QString &path, QString *error)
 {
     QFile f(path);
@@ -126,6 +135,15 @@ bool World::loadWorldFile(const QString &path, QString *error)
             if (a.hasAttribute("display_my_input")) echoInput = a.value("display_my_input").toString() == "y";
         } else if (xml.name() == u"connect_text") {
             connectText = xml.readElementText();
+        } else if (xml.name() == u"keypad") {   // <key name="8"><send>north</send></key>; off with keypad_enable="n"
+            while (xml.readNextStartElement()) {
+                const QString name = xml.attributes().value("name").toString();
+                QString send;
+                while (xml.readNextStartElement())
+                    if (xml.name() == u"send") send = xml.readElementText();
+                    else xml.skipCurrentElement();
+                if (!send.isEmpty() && options.value("keypad_enable") != "n") keypad.append({keypadKey(name), send});
+            }
         } else if (xml.name() == u"include") {
             const QXmlStreamAttributes a = xml.attributes();
             if (a.value("plugin").toString() == "y") worldPlugins << a.value("name").toString();

@@ -51,7 +51,8 @@ int accelerator(lua_State *L, int sendTo)
 int L_Accelerator(lua_State *L) { return accelerator(L, 10); }
 int L_AcceleratorTo(lua_State *L) { return accelerator(L, int(optLong(L, 3, 10))); }
 // RestoreAccelerator(key): gives a key back to the client (MUSHclient: its built-in binding). Murmur's built-in keys
-// are handled by its widgets, so this only drops the plugins' accelerator (r2382's splitscreen, PageUp / PageDown).
+// are handled by its widgets, so this drops the plugins' accelerator (r2382's splitscreen, PageUp / PageDown);
+// a key the world file's keypad sets gets its keypad command back.
 int L_RestoreAccelerator(lua_State *L)
 {
     if (view(L)) view(L)->setAccelerator(toStr(L, 1), QString(), 10, QString());

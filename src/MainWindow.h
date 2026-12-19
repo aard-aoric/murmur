@@ -15,6 +15,7 @@ public:
     void remember(const QString &command);
 protected:
     void keyPressEvent(QKeyEvent *e) override;   // up/down = history
+    bool event(QEvent *e) override;               // keys with an accelerator are not typed
 private:
     QStringList m_history;
     int m_pos = 0;

@@ -109,6 +109,7 @@ public:
     bool echoInput = true;                     // GetEchoInput / display_my_input
     QColor customText[16], customBack[16];     // custom colours 1-16 from the world file
     QStringList worldPlugins;                  // the world file's plugin includes, in order
+    QList<std::pair<QString, QString>> keypad; // the world file's <keypad>: Accelerator key name, command
     QStringList skipPlugins;                   // file names never loaded (Windows-only ones)
     QString statusText;                        // GetInfo(53)
     View *view = nullptr;

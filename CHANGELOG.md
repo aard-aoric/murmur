@@ -2,6 +2,14 @@
 
 What changed in Murmur, newest first.
 
+## 2026-12-19
+
+- **Keypad** from the world file: the numpad keys set in MUSHclient's keypad settings (8 north,
+  2 south, 5 look, ...) work, as typed commands. `keypad_enable="n"` in the world file turns them off.
+  A plugin's `Accelerator` on the same key wins; `RestoreAccelerator` gives the key back to the keypad.
+- Plugin accelerators on numpad keys (`Numpad8`, `Add`, ...) fire. Before, the input bar took those
+  keys and typed them.
+
 ## 2026-12-18
 
 - **Plugins window: New..., Edit, Test.** New... makes a plugin from a template, loads it and opens it

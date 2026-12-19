@@ -49,6 +49,18 @@ void CommandLine::keyPressEvent(QKeyEvent *e)
     QLineEdit::keyPressEvent(e);
 }
 
+// A line edit claims every key that types (keypad digits too) before shortcuts see it, so an
+// Accelerator on Numpad8 never fired. A key some accelerator uses is left to the accelerator.
+bool CommandLine::event(QEvent *e)
+{
+    if (e->type() == QEvent::ShortcutOverride) {
+        const QKeySequence seq(static_cast<QKeyEvent *>(e)->keyCombination());
+        for (const QShortcut *s : window()->findChildren<QShortcut *>())
+            if (s->key() == seq) return true;
+    }
+    return QLineEdit::event(e);
+}
+
 // The font: the one picked in View > Font (window.ini [display]), else murmur.ini [display], else the world file's, else Menlo (macOS) or the
 // system's fixed-width font (Consolas and Dina, the usual MUSHclient fonts, are Windows fonts). Sizes are in MUSHclient's units, Windows points
 // (96 dpi), drawn at the same pixel size as there; macOS points would make them a quarter smaller.
@@ -181,6 +193,7 @@ MainWindow::MainWindow(World *world) : m_world(world)
     });
     phoneSettings();
     m_input->setFocus();
+    for (const auto &[key, send] : m_world->keypad) setAccelerator(key, send, 10, QString());   // run as typed
 }
 
 // A scroll bar this many pixels wide (scrollbar_width): the style's own width, only for the bar it is set on.
@@ -518,7 +531,11 @@ void MainWindow::setAccelerator(const QString &key, const QString &send, int sen
 {
     const QString id = key.toLower().remove(' ');
     if (m_accels.contains(id)) delete m_accels.take(id).shortcut;
-    if (send.isEmpty()) return;   // empty = remove it
+    if (send.isEmpty()) {   // empty = remove it; a world keypad key gets its keypad command back
+        for (const auto &[k, s] : m_world->keypad)
+            if (k.toLower() == id) setAccelerator(k, s, 10, QString());
+        return;
+    }
     const QKeySequence seq = keyFromName(key);
     if (seq.isEmpty()) { m_world->warn("Accelerator: unknown key '" + key + "'"); return; }
     auto *sc = new QShortcut(seq, this);
