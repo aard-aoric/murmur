@@ -130,7 +130,9 @@ MainWindow::MainWindow(World *world) : m_world(world)
         if (QScreen *screen = QGuiApplication::primaryScreen()) setGeometry(screen->availableGeometry());
         else resize(1100, 750);
     }
-    setWindowTitle(QString("Murmur - %1").arg(world->worldName.isEmpty() ? world->host : world->worldName));
+    // "Murmur 0.6.0 - Aardwolf"; a plugin's SetTitle replaces the part after the dash
+    const auto setTitle = [this](const QString &text) { setWindowTitle(QString("Murmur %1 - %2").arg(MURMUR_VERSION, text)); };
+    setTitle(world->worldName.isEmpty() ? world->host : world->worldName);
 
     QMenu *menu = menuBar()->addMenu("Connection");
     menu->addAction("Connect", QKeySequence("Ctrl+K"), world, &World::connectToMud);
@@ -176,7 +178,7 @@ MainWindow::MainWindow(World *world) : m_world(world)
     });
     connect(world, &World::mudLineDone, this, &MainWindow::mudLineDone);
     connect(world, &World::commandText, m_input, &QLineEdit::setText);
-    connect(world, &World::titleRequested, this, &QWidget::setWindowTitle);
+    connect(world, &World::titleRequested, this, setTitle);
     connect(world, &World::serverEcho, this, [this](bool on) {
         m_input->setEchoMode(on ? QLineEdit::Password : QLineEdit::Normal);
     });

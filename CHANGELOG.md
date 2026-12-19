@@ -3,6 +3,10 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.6.1 - 2026-12-19
+
+- The title bar shows the version: `Murmur 0.6.1 - Aardwolf`.
+
 ## 0.6.0 - 2026-12-19
 
 - **The input bar shows the whole line**: the bottoms of g, j, p, q and y were cut off, because the
