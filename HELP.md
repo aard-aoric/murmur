@@ -107,6 +107,13 @@ Plugins can open notepads (`AppendToNotepad`, `ReplaceNotepad`, ...): text windo
 for example the Aardwolf package's VI plugins. Closing one that changed offers to save it, unless
 its plugin turned that off; quitting Murmur does not ask.
 
+### Clear Output Buffer
+
+**View > Clear Output Buffer...** (Shift+Ctrl+C; on a Mac the Control key), as MUSHclient's Display
+menu: it asks first ("Are you SURE...", No by default), then empties the output window and the lines
+plugins read with `GetLineInfo`. The log, command history, plugins and variables stay. From a plugin:
+`DoCommand("ClearOutput")` (it asks too).
+
 ### Right-click menu
 
 Right click on the text: Copy, Copy as HTML (coloured text, or its HTML source in a plain editor),

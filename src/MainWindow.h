@@ -69,6 +69,7 @@ protected:
 private:
     void appendRun(const QString &text, const Style &style);
     void newline();
+    void clearOutput();
     void mudLineDone(long line, bool omit);
     int endPosition() const;
     void makeActions();                          // Edit / View menu actions, shared with the output's right-click menu
@@ -86,7 +87,7 @@ public:
     ConfigDialog *configDialog();         // made on first use (the Configure menu, DoCommand, tests)
 private:
     bool m_paused = false;
-    QAction *m_copy, *m_copyHtml, *m_selectAll, *m_find, *m_findNext, *m_font, *m_bigger, *m_smaller, *m_pluginsAct, *m_saveStateAct;
+    QAction *m_copy, *m_copyHtml, *m_selectAll, *m_find, *m_findNext, *m_font, *m_clearOutput, *m_bigger, *m_smaller, *m_pluginsAct, *m_saveStateAct;
     QString m_findText;
     struct Accel { QShortcut *shortcut; QString send; int sendTo; QString pluginId; };
     bool macroGoesAhead(const QString &id, const QString &send, int sendTo);   // quit and replace-typing questions

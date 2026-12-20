@@ -142,11 +142,13 @@ Menus, settings, aliases and triggers, keys, plugins and testing a plugin: see [
   not used.
 - Accepted but ignored, with a one-time warning: `WindowFilter`, `WindowCreateImage`,
   `WindowTransformImage`, `WindowMergeImageAlpha`, `WindowGetImageAlpha`.
+- Logging: no HTML or raw logs, no file preamble/postamble or line postambles, no File > Log Session
+  menu (scripts log with `OpenLog`; Configure > Logging has the rest).
 - r2382's synthetic input bar (a multi-line command box): the layout plugin says so at start and
   you keep the normal input line.
 
 ## Development
 
-`tests/client_test.sh` runs an offline test against a fake MUD (two sessions; needs the import,
+`tests/client_test.sh` runs an offline test against a fake MUD (several sessions; needs the import,
 step 4). Where things are in `src/`: [HELP.md](HELP.md#source-layout). What changed in each version:
 [CHANGELOG.md](CHANGELOG.md). The version number is set in `CMakeLists.txt` only; `Murmur --version` prints it.

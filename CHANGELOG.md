@@ -3,6 +3,13 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.12.0 - 2026-12-21
+
+- **View > Clear Output Buffer...** (Shift+Ctrl+C; on a Mac the Control key), as MUSHclient's
+  Display > Clear Output Buffer: asks "Are you SURE you want to clear all N lines in the output
+  window?" (No by default), then empties the output and the lines plugins read with `GetLineInfo`.
+  The log, command history, plugins and variables stay. `DoCommand("ClearOutput")` does the same.
+
 ## 0.11.0 - 2026-12-21
 
 - **Automatic log on connect**, as MUSHclient: **Configure > Logging...** (or

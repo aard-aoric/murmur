@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 #include <QMessageBox>
+#include <cstdio>
 #include "ConfigDialog.h"
 #include "Notepad.h"
 #include "Updates.h"
@@ -142,7 +143,10 @@ MainWindow::MainWindow(World *world) : m_world(world)
     menu->addAction("Connection Settings...", this, &MainWindow::editConnection);
     makeActions();
     menuBar()->addMenu("Edit")->addActions({m_copy, m_copyHtml, m_selectAll, m_find, m_findNext});
-    menuBar()->addMenu("View")->addActions({m_font, m_bigger, m_smaller});
+    QMenu *view = menuBar()->addMenu("View");   // MUSHclient's Display menu
+    view->addActions({m_font, m_bigger, m_smaller});
+    view->addSeparator();
+    view->addAction(m_clearOutput);
     menuBar()->addMenu("Plugins")->addActions({m_pluginsAct, m_saveStateAct});
     QMenu *configure = menuBar()->addMenu("Configure");   // as MUSHclient's Configure menu
     configure->addAction("Aliases...", this, [this] { doCommand("ConfigureAliases"); });
@@ -243,6 +247,8 @@ void MainWindow::phoneSettings()
 
 int MainWindow::endPosition() const { return m_output->document()->characterCount() - 1; }
 
+static QKeySequence keyFromName(const QString &name);
+
 void MainWindow::makeActions()
 {
     auto act = [this](const QString &text, const QKeySequence &key, auto fn) {
@@ -265,6 +271,7 @@ void MainWindow::makeActions()
     m_selectAll = act("Select All", QKeySequence(), [this] { m_output->selectAll(); });   // no Cmd+A: it belongs to the input line
     m_find = act("Find...", QKeySequence::Find, [this] { find(false); });
     m_findNext = act("Find Next", QKeySequence::FindNext, [this] { find(true); });
+    m_clearOutput = act("Clear Output Buffer...", keyFromName("Shift+Ctrl+C"), [this] { clearOutput(); });   // as MUSHclient
     m_font = act("Font...", QKeySequence(), [this] {
         const QFont now = m_output->font();
         bool ok = false;
@@ -425,6 +432,23 @@ void MainWindow::newline()
     else if (top.isValid()) bar->setValue(bar->value() - (topLine - top.firstLineNumber()));   // lines dropped above it
 }
 
+// As MUSHclient's Display > Clear Output Buffer: asks first (No by default), then empties the output
+// and the line list plugins read (GetLineInfo). The log, command history, plugins and variables stay.
+// Tests: MURMUR_CONFIRM=yes answers Yes and prints the question.
+void MainWindow::clearOutput()
+{
+    const QString question = QString("Are you SURE you want to clear all %1 lines in the output window?").arg(outputRowCount());
+    if (qEnvironmentVariable("MURMUR_CONFIRM") == "yes") {
+        std::printf("CONFIRM %s\n", qPrintable(question));
+        std::fflush(stdout);
+    } else if (QMessageBox::question(this, "Murmur", question, QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+        return;
+    QTextCursor all(m_output->document());
+    all.select(QTextCursor::Document);
+    all.removeSelectedText();
+    m_world->lines.clear();
+}
+
 void MainWindow::mudLineDone(long line, bool omit)
 {
     const QList<LineRange> pieces = m_lines.take(line);
@@ -526,6 +550,7 @@ bool MainWindow::doCommand(const QString &name)
         if (!m_accels.contains(key)) return false;
         emit m_accels[key].shortcut->activated();
     }
+    else if (n == "clearoutput") clearOutput();
     else if (n == "configureoutput") configDialog()->showTab(ConfigDialog::Output);
     else if (n == "configurelogging") configDialog()->showTab(ConfigDialog::Logging);
     else if (n == "configurenameandpassword") configDialog()->showTab(ConfigDialog::Connecting);
