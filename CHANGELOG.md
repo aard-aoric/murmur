@@ -3,6 +3,12 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.9.1 - 2026-12-20
+
+- **An optional capture group that did not match is `""` in a script's `wildcards`**, as in
+  MUSHclient. It was missing (`nil`), so BidX's plain `bx` stopped with "attempt to concatenate a
+  nil value".
+
 ## 0.9.0 - 2026-12-20
 
 - **Trace**, as MUSHclient: `SetTrace(true)` shows a `TRACE:` note for each alias and trigger that

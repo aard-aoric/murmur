@@ -42,6 +42,8 @@
 probe target
   </send>
   </alias>
+  <!-- like BidX's plain 'bx': an optional group that did not match is "" in wildcards, not nil -->
+  <alias enabled="y" match="^probe opt(?:[ ]+(\d+))?$" regexp="y" script="probe_opt" sequence="100"></alias>
   <alias enabled="y" match="probe target" send_to="12" sequence="100">
     <send>Note("PROBE multi-line execute reached the alias")</send>
   </alias>
@@ -136,6 +138,8 @@ end
 
 function probe_down(flags, id) Note("PROBE hotspot down " .. id) end
 function probe_up(flags, id) Note("PROBE hotspot up " .. id .. " left=" .. tostring(bit.band(flags, miniwin.hotspot_got_lh_mouse) ~= 0)) end
+
+function probe_opt(name, line, wildcards) Note("PROBE opt [" .. tostring(wildcards[1]) .. "]") end
 
 function probe_short() Note("PROBE short timer") end
 

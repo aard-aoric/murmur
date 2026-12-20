@@ -994,7 +994,8 @@ void World::fire(Plugin *p, const Matcher &m, const QRegularExpressionMatch &mat
     }
     if (!m.script.isEmpty()) {
         QVariantMap wildcards;
-        for (int i = 0; i <= match.lastCapturedIndex(); ++i)
+        // every group gets a slot, "" when it did not take part, as MUSHclient (BidX ^bx(?: (\d+))?$)
+        for (int i = 0; i <= match.regularExpression().captureCount(); ++i)
             wildcards[QString::number(i)] = match.captured(i).toUtf8();
         for (const QString &name : match.regularExpression().namedCaptureGroups())
             if (!name.isEmpty()) wildcards[name] = match.captured(name).toUtf8();

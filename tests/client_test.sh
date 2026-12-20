@@ -87,6 +87,7 @@ session 1 --click 110,110 "$@" --rclick 900,500 \
   --exec '\\\Simulate("CRTEST\r\n")' \
   --exec '\\\Note("SCREENDRAW CHECK")' \
   --exec 'probe multi' \
+  --exec 'probe opt' \
   --exec '\\\Simulate("Tester echo> {end running}\n")' \
   --exec '\\\PlaySound(0, "1beep.wav", false, 0, 0) PlaySound(0, "2beeps.wav", false, 0, 0) print("SOUNDS", GetSoundStatus(1), GetSoundStatus(2)) StopSound(2)' \
   --exec '\\\Simulate([[QUOTE he said "hi" \{ x]] .. "\n")' \
@@ -256,6 +257,7 @@ check "terminal type answers as MUSHclient" 'mud "\"ttype\": [\"MUSHclient" && m
 check "102 messages reach OnPluginTelnetOption" 'has "PROBE 102 2 bytes: 100,3"'
 check "OnPluginScreendraw: line once, with styles" 'has "PROBE screendraw 1 SCREENDRAW CHECK 1"'
 check "DINV cmd: mkdir, xcopy, rename, rmdir"   'has "PROBE cmd true true true true data true true"'
+check "unmatched optional group is \"\" in wildcards (BidX bx)" 'has "PROBE opt []"'
 check "multi-line alias send: each line a command" 'has "PROBE multi-line execute reached the alias"'
 check "OnPluginSend can refuse a line"            '! mud "blockme"'
 check "OnPluginSent hears each sent line"         'has "PROBE sent look"'
