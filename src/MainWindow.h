@@ -47,6 +47,7 @@ public:
     QList<Notepad *> notepads() const override;
     Notepad *newNotepad(const QString &title, bool activate) override;
     void applyWorldKeys() override;
+    void applyOutputLines() override;
     Selection outputSelection() const override;
     void setOutputSelection(const Selection &s) override;
     int scrollPosition() const override;

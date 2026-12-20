@@ -474,7 +474,7 @@ static QByteArray replaceSection(QByteArray file, const QString &name, const QBy
 QMap<QString, QString> World::worldSettings() const
 {
     QMap<QString, QString> out;
-    for (const char *name : {"player", "password", "password_base64", "connect_method", "keypad_enable"})
+    for (const char *name : {"player", "password", "password_base64", "connect_method", "keypad_enable", "max_output_lines"})
         if (options.contains(name)) out[name] = options.value(name);
     if (out.contains("keypad_enable")) out["keypad_enable"] = keypadOn() ? "y" : "n";   // SetOption gives 1 / 0
     out["<connect_text>"] = connectText;
@@ -539,6 +539,12 @@ void World::saveWorldFile()
     }
     m_savedWorldItems = items;
     m_savedSettings = settings;
+}
+
+void World::applyOutputLines()
+{
+    while (lines.size() > size_t(outputLines())) lines.pop_front();
+    if (view) view->applyOutputLines();
 }
 
 // Later, not now: the caller may be running inside the plugin being replaced.
@@ -677,7 +683,7 @@ void World::addLine(const QString &text, bool note, bool input)
     if (styles.isEmpty()) styles << StyleRun{QString(), AnsiParser::defaultForeground(), QColor()};   // MUSHclient: one empty run
     lines.push_back(Line{text, note, input, QDateTime::currentDateTime(), styles});
     ++linesReceived;
-    while (lines.size() > 20000) lines.pop_front();
+    while (lines.size() > size_t(outputLines())) lines.pop_front();
     if (log) writeLog(text, note ? "notes" : input ? "input" : "output");
     // OnPluginScreendraw(type, log, text): 1 note, 2 command; a MUD line (0) only once its
     // triggers did not omit it (endMudLine)

@@ -554,7 +554,7 @@ int L_GetOption(lua_State *L)
     if (!o.contains(name)) {
         static const QMap<QString, double> dflt{{"enable_timers", 1}, {"enable_triggers", 1}, {"enable_aliases", 1},
                                                {"utf_8", 1}, {"show_bold", 0}, {"underline_hyperlinks", 1},
-                                               {"output_font_height", 12}};
+                                               {"output_font_height", 12}, {"max_output_lines", 5000}};
         lua_pushnumber(L, dflt.value(name, -1));
         return 1;
     }
@@ -565,7 +565,13 @@ int L_GetOption(lua_State *L)
 
 int L_SetOption(lua_State *L)
 {
-    world(L)->options[toStr(L, 1).toLower()] = QString::number(luaL_checknumber(L, 2));
+    World *w = world(L);
+    const QString name = toStr(L, 1).toLower();
+    const double value = luaL_checknumber(L, 2);
+    const bool lines = name == "max_output_lines";
+    if (lines && !World::outputLinesValid(long(value))) return pushCode(L, ec("eOptionOutOfRange"));
+    w->options[name] = QString::number(value);
+    if (lines) w->applyOutputLines();
     return pushCode(L, ec("eOK"));
 }
 

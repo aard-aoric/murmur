@@ -3,6 +3,14 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.10.0 - 2026-12-21
+
+- **The output buffer size is a setting**, as MUSHclient's "lines in output buffer": the world file's
+  `max_output_lines`, from 200 to 500,000, and 5,000 when it is not set (it was always 20,000).
+  **Configure > Output...** changes it and saves it into the world file; `GetOption` /
+  `SetOption("max_output_lines", n)` too, and `DoCommand("ConfigureOutput")`. A smaller number
+  drops the oldest lines at once.
+
 ## 0.9.1 - 2026-12-20
 
 - **An optional capture group that did not match is `""` in a script's `wildcards`**, as in

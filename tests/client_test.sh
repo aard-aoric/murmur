@@ -131,8 +131,10 @@ session 1 --click 110,110 "$@" --rclick 900,500 \
 cp "$T/test.mcl" "$T/saved1.mcl"   # session 2 writes a new one
 session 2
 cmp -s "$T/test.mcl" "$T/test2-written.mcl" && touch "$T/unchanged2"   # session 2 changes no world item
-# a full buffer (20000 lines) scrolled back: new lines must not slide the text up (splitscreen, live 13 Dec)
-session 3 --exec '\\\for i = 1, 20100 do Simulate("fill " .. i .. "\n") end DoAfterSpecial(1, [[SetScroll(10000 * GetInfo(212), true) top0 = GetInfo(296) / GetInfo(212) for i = 1, 50 do Simulate("more " .. i .. "\n") end print("FULLSCROLL", top0 - GetInfo(296) / GetInfo(212))]], 12)'
+# a full buffer (5000 lines, MUSHclient's default) scrolled back: new lines must not slide the text up (splitscreen, live 13 Dec)
+session 3 --exec '\\\for i = 1, 5100 do Simulate("fill " .. i .. "\n") end DoAfterSpecial(1, [[SetScroll(2500 * GetInfo(212), true) top0 = GetInfo(296) / GetInfo(212) for i = 1, 50 do Simulate("more " .. i .. "\n") end print("FULLSCROLL", top0 - GetInfo(296) / GetInfo(212))]], 12)' \
+  --exec '\\\DoAfterSpecial(2.5, [[local d = GetOption("max_output_lines") print("MAXLINES", d, GetLinesInBufferCount(), SetOption("max_output_lines", 199) == error_code.eOptionOutOfRange, SetOption("max_output_lines", 250), GetOption("max_output_lines"), GetLinesInBufferCount())]], 12)'
+cp "$T/test.mcl" "$T/saved3.mcl"
 # the Plugins window's choices (plugins.ini): a world-list plugin removed, a file added, one turned off
 cat > "$T/added.xml" <<XML
 <?xml version="1.0" encoding="iso-8859-1"?>
@@ -276,6 +278,7 @@ check "script wildcards escaped (\\ and \")" 'has "PROBE quote [he said \"hi\" \
 check "two sounds at once get two buffers"    'has "SOUNDS 1 1"'
 check "sound cues: play (relative to the client folder) and stop, one JSON line each" 'grep -qxF "{\"buffer\":1,\"loop\":false,\"pan\":0,\"play\":\"sounds/1beep.wav\",\"volume\":0}" "$T/cues.txt" && grep -qxF "{\"stop\":2}" "$T/cues.txt"'
 check "expand_variables: @name in match and send" 'has "PROBE expanded [Tester echo> ]" && ! has "Tester echo> {end running}"'
+check "max_output_lines: default 5000, 200 to 500000, smaller drops the oldest at once, saved" 'grep -qxF "MAXLINES 5000 5000 true 0 250 250" "$T/client3.out" && grep -qF "max_output_lines=\"250\"" "$T/saved3.mcl"'
 check "full buffer scrolled back: text stays put" 'grep -qF "FULLSCROLL 50" "$T/client3.out"'
 check "plugins.ini: removed, added, turned off" 'grep -qF "PLUGINLIST false true false" "$T/client4.out"'
 check "file names in any case: plugin, require, io.open, sound" 'has "CASE CASEMOD true 0"'

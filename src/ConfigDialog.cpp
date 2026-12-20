@@ -507,6 +507,44 @@ private:
     QTableWidget *m_table;
 };
 
+// The output buffer (MUSHclient's Configure > Output: lines in the output buffer).
+class OutputPage : public Page {
+public:
+    explicit OutputPage(World *world) : m_world(world)
+    {
+        m_lines = new QSpinBox;
+        m_lines->setRange(200, 500000);
+        m_lines->setSingleStep(1000);
+        m_lines->setGroupSeparatorShown(true);
+        auto *save = new QPushButton("Save");
+        save->setToolTip("Use it now and save it into the world file");
+        connect(save, &QPushButton::clicked, this, [this] {
+            m_world->options["max_output_lines"] = QString::number(m_lines->value());
+            m_world->applyOutputLines();
+            m_world->saveWorldFile();
+        });
+        auto *form = new QFormLayout;
+        form->addRow("Lines in output buffer", m_lines);
+        auto *note = new QLabel("How many lines you can scroll back (200 to 500,000; MUSHclient's default is 5,000). "
+                                "Fewer lines drops the oldest at once.");
+        note->setWordWrap(true);
+        auto *layout = new QVBoxLayout(this);
+        layout->addLayout(form);
+        layout->addWidget(note);
+        layout->addStretch();
+        auto *row = new QHBoxLayout;
+        row->addStretch();
+        row->addWidget(save);
+        layout->addLayout(row);
+        refresh();
+    }
+    void refresh() override { m_lines->setValue(m_world->outputLines()); }
+
+private:
+    World *m_world;
+    QSpinBox *m_lines;
+};
+
 // Auto-login (MUSHclient's Configure > Connecting). The game's own password is changed in the game.
 class LoginPage : public Page {
 public:
@@ -582,6 +620,7 @@ ConfigDialog::ConfigDialog(World *world, QWidget *parent) : QDialog(parent)
     m_tabs->addTab(new ItemsPage(world, Timers, narrow), "Timers");
     m_tabs->addTab(new KeysPage(world), "Keys");
     m_tabs->addTab(new MacrosPage(world), "Macros");
+    m_tabs->addTab(new OutputPage(world), "Output");
     m_tabs->addTab(new LoginPage(world), "Connecting");
     connect(m_tabs, &QTabWidget::currentChanged, this, [this](int i) { static_cast<Page *>(m_tabs->widget(i))->refresh(); });
     auto *close = new QPushButton("Close");

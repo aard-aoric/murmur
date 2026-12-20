@@ -99,7 +99,7 @@ MainWindow::MainWindow(World *world) : m_world(world)
     m_area = area;
     m_output = area->text();
     m_output->setReadOnly(true);
-    m_output->setMaximumBlockCount(20000);
+    applyOutputLines();
     m_output->setFont(font);
     m_output->setFocusPolicy(Qt::NoFocus);
     m_output->viewport()->installEventFilter(this);
@@ -150,6 +150,7 @@ MainWindow::MainWindow(World *world) : m_world(world)
     configure->addAction("Timers...", this, [this] { doCommand("ConfigureTimers"); });
     configure->addAction("Keys...", this, [this] { doCommand("ConfigureKeypad"); });
     configure->addAction("Macros...", this, [this] { doCommand("ConfigureMacros"); });
+    configure->addAction("Output...", this, [this] { doCommand("ConfigureOutput"); });
     configure->addAction("Connecting...", this, [this] { doCommand("ConfigureNameAndPassword"); });
     // macOS moves it into the Murmur menu (next to the Apple menu); elsewhere it stays under Help
     QMenu *help = menuBar()->addMenu("Help");
@@ -406,7 +407,7 @@ void MainWindow::appendRun(const QString &text, const Style &style)
 }
 
 // A full buffer (maximumBlockCount) drops its oldest line on each new one. As MUSHclient, the text shown
-// stays put when scrolled back: the splitscreen's upper part kept sliding up once 20000 lines were in.
+// stays put when scrolled back: the splitscreen's upper part kept sliding up once the buffer was full.
 void MainWindow::newline()
 {
     QTextDocument *doc = m_output->document();
@@ -524,6 +525,7 @@ bool MainWindow::doCommand(const QString &name)
         if (!m_accels.contains(key)) return false;
         emit m_accels[key].shortcut->activated();
     }
+    else if (n == "configureoutput") configDialog()->showTab(ConfigDialog::Output);
     else if (n == "configurenameandpassword") configDialog()->showTab(ConfigDialog::Connecting);
     else return false;
     return true;
@@ -623,6 +625,9 @@ Notepad *MainWindow::newNotepad(const QString &title, bool activate)
 }
 
 // The keypad's and the macros' keys as accelerators; keys a plugin took stay the plugin's
+// a smaller limit drops the oldest lines at once, as MUSHclient
+void MainWindow::applyOutputLines() { m_output->setMaximumBlockCount(m_world->outputLines()); }
+
 void MainWindow::applyWorldKeys()
 {
     for (const QString &id : std::as_const(m_worldKeys))   // the last set: gone unless set again below

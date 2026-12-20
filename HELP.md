@@ -64,13 +64,17 @@ with it: send it now, replace the command line, or insert it at the cursor. The 
 The world file's other named macros (east, down, say, who, ...) have no key in MUSHclient; they are
 kept as they are.
 
+**Configure > Output...**: lines in the output buffer, how many lines you can scroll back. As
+MUSHclient: the world file's `max_output_lines`, 200 to 500,000, 5,000 when it is not set; a smaller
+number drops the oldest lines at once. Plugins read and change it with `GetOption` / `SetOption`.
+
 **Configure > Connecting...**: the auto-login: character name, password, how to log in, and text
 to send after logging in. This is what Murmur types for you; your password in the game is changed
 in the game (`password <old> <new>`), then here. The world file keeps the password in base64, as
 MUSHclient does: scrambled, not encrypted.
 
 From a plugin or the command line: `DoCommand("ConfigureAliases")`, `"ConfigureTriggers"`,
-`"ConfigureTimers"`, `"ConfigureKeypad"`, `"ConfigureMacros"`, `"ConfigureNameAndPassword"`,
+`"ConfigureTimers"`, `"ConfigureKeypad"`, `"ConfigureMacros"`, `"ConfigureOutput"`, `"ConfigureNameAndPassword"`,
 `"TestTrigger"`; `DoCommand("MacroF2")`, `"MacroShiftF2"`, `"MacroCtrlF2"` press a macro's key.
 
 ### Trace
@@ -185,7 +189,7 @@ list: for a load that lasts, use Add....
 | `src/Plugin.*` | plugin XML + one Lua state per plugin |
 | `src/PluginsDialog.*` | the Plugins window |
 | `src/Updates.*` | Check for Updates (git in the clone Murmur was built from) |
-| `src/ConfigDialog.*` | the Configuration window (aliases, triggers, timers and their tests, keys, connecting) |
+| `src/ConfigDialog.*` | the Configuration window (aliases, triggers, timers and their tests, keys, macros, output, connecting) |
 | `src/PluginCheck.*` | the plugin test (`--check`) |
 | `src/Telnet.*` | socket + IAC/SB parsing |
 | `src/Ansi.*` | colour codes to styled runs |

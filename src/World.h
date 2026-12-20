@@ -51,7 +51,8 @@ public:
     virtual QSize inputFontSize() const = 0;
     virtual QList<Notepad *> notepads() const = 0;                        // open notepads, oldest first
     virtual Notepad *newNotepad(const QString &title, bool activate) = 0;  // shown; activate = brought to the front
-    virtual void applyWorldKeys() = 0;   // World::worldKeys as accelerators (after a change); a plugin's key wins
+    virtual void applyWorldKeys() = 0;
+    virtual void applyOutputLines() = 0;   // World::outputLines() as the output's limit (after a change)   // World::worldKeys as accelerators (after a change); a plugin's key wins
 };
 
 class Plugin;
@@ -127,6 +128,10 @@ public:
     // A world option that is on unless set to "n" (world file) or 0 (SetOption)
     bool optionOn(const QString &name) const { const QString v = options.value(name); return v != "n" && v != "0"; }
     bool keypadOn() const { return optionOn("keypad_enable"); }
+    // Lines the output keeps (max_output_lines), as MUSHclient: 200 to 500000, else its default 5000
+    static bool outputLinesValid(long n) { return n >= 200 && n <= 500000; }
+    int outputLines() const { const long n = options.value("max_output_lines").toLong(); return outputLinesValid(n) ? int(n) : 5000; }
+    void applyOutputLines();   // after a change: the oldest lines over the limit go, here and in the view
     struct Macro { QString name, type, send; };   // <macro name="F2" type="send_now|replace|insert"><send>
     QList<Macro> macros;                       // all of the file's, in order; Murmur uses the F-key ones
     static const QStringList &macroKeys();     // MUSHclient's macro names with a key: "F2", "F2+Shift", "F2+Ctrl", "look", ...
