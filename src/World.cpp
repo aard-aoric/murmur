@@ -10,6 +10,7 @@
 #include <QSettings>
 #include <QFile>
 #include <QFileInfo>
+#include <QLocale>
 #include <QSaveFile>
 #include <QXmlStreamWriter>
 #include <QXmlStreamReader>
@@ -39,6 +40,7 @@ World::World(QObject *parent) : QObject(parent), m_worldScript(std::make_unique<
         m_agreedWill.clear();
         m_ansi.reset();
         warn(QString("Connected to %1:%2").arg(host).arg(port));
+        autoLog();   // before logging in, as MUSHclient
         autoLogin();
         // timers start counting from the connection (MUSHclient's ResetAllTimers)
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
@@ -474,9 +476,12 @@ static QByteArray replaceSection(QByteArray file, const QString &name, const QBy
 QMap<QString, QString> World::worldSettings() const
 {
     QMap<QString, QString> out;
-    for (const char *name : {"player", "password", "password_base64", "connect_method", "keypad_enable", "max_output_lines"})
+    for (const char *name : {"player", "password", "password_base64", "connect_method", "keypad_enable", "max_output_lines",
+                             "auto_log_file_name", "log_output", "log_input", "log_notes", "write_world_name_to_log",
+                             "log_line_preamble_output", "log_line_preamble_input", "log_line_preamble_notes"})
         if (options.contains(name)) out[name] = options.value(name);
-    if (out.contains("keypad_enable")) out["keypad_enable"] = keypadOn() ? "y" : "n";   // SetOption gives 1 / 0
+    for (const char *name : {"keypad_enable", "log_output", "log_input", "log_notes", "write_world_name_to_log"})
+        if (out.contains(name)) out[name] = optionOn(name) ? "y" : "n";   // SetOption gives 1 / 0
     out["<connect_text>"] = connectText;
     return out;
 }
@@ -641,19 +646,56 @@ void World::unloadPlugin(const QString &id)
     });
 }
 
+// strftime codes (%H, %Y-%m-%d, ...) filled in with the time now
+static QByteArray timeFormat(const QString &format)
+{
+    if (format.isEmpty()) return {};
+    const std::time_t now = std::time(nullptr);
+    char buf[1024];
+    const size_t n = std::strftime(buf, sizeof buf, format.toUtf8().constData(), std::localtime(&now));
+    return QByteArray(buf, qsizetype(n));
+}
+
+// A relative name is in the client folder; folders are made as needed.
+const char *World::openLog(QString name, bool append)
+{
+    if (log) return "eLogFileAlreadyOpen";
+    name.replace('\\', '/');
+    if (name.isEmpty()) name = appDir + "logs/" + worldName + ".txt";
+    else if (QDir::isRelativePath(name)) name = appDir + name;
+    QDir().mkpath(QFileInfo(name).absolutePath());
+    auto f = std::make_unique<QFile>(name);
+    if (!f->open(QIODevice::WriteOnly | (append ? QIODevice::Append : QIODevice::Truncate))) return "eCouldNotOpenFile";
+    log = std::move(f);
+    return "eOK";
+}
+
+// As MUSHclient's ConnectionEstablished: auto_log_file_name opens a log on each connect, added to.
+// In the name %N is the world, %P the character, %L the logs folder, %E the client folder, %F the
+// worlds folder; then strftime codes. write_world_name_to_log (on unless "n") heads it "World - date".
+void World::autoLog()
+{
+    QString name = options.value("auto_log_file_name");
+    if (name.isEmpty() || log) return;
+    const auto literal = [](QString s) { return s.replace('%', "%%"); };
+    name.replace("%E", literal(appDir)).replace("%N", literal(worldName)).replace("%P", literal(loginName()))
+        .replace("%F", literal(appDir + "worlds/")).replace("%L", literal(appDir + "logs/"));
+    name = QString::fromUtf8(timeFormat(name));
+    if (QByteArray(openLog(name, true)) != "eOK") { error("Could not open log file \"" + name + "\""); return; }
+    if (optionOn("write_world_name_to_log")) {
+        const QString head = worldName + " - "
+            + QLocale(QLocale::English).toString(QDateTime::currentDateTime(), "dddd, MMMM dd, yyyy, h:mm AP");
+        log->write(("\n" + head + "\n" + QString(head.size(), '-') + "\n\n").toUtf8());
+        log->flush();
+    }
+}
+
 // As MUSHclient: log_output / log_notes / log_input say which lines go in, and
 // log_line_preamble_<kind> is put in front, with strftime codes (lg sets "[%H:%M:%S] ").
 void World::writeLog(const QString &text, const QString &kind)
 {
-    if (options.value("log_" + kind, "y") == "n") return;
-    QByteArray line;
-    const QByteArray preamble = options.value("log_line_preamble_" + kind).toUtf8();
-    if (!preamble.isEmpty()) {
-        const std::time_t now = std::time(nullptr);
-        char buf[256];
-        const size_t n = std::strftime(buf, sizeof buf, preamble.constData(), std::localtime(&now));
-        line.append(buf, qsizetype(n));
-    }
+    if (!logs(kind)) return;
+    QByteArray line = timeFormat(options.value("log_line_preamble_" + kind));
     line += text.toUtf8() + "\n";
     log->write(line);
     log->flush();   // on disk at once: a log is read while playing (and survives a crash)

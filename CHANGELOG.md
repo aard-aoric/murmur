@@ -3,6 +3,19 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.11.0 - 2026-12-21
+
+- **Automatic log on connect**, as MUSHclient: **Configure > Logging...** (or
+  `DoCommand("ConfigureLogging")`), "Automatically log to this file". Empty is off; filled in, the
+  file opens each time Murmur connects and is added to, headed with the world name and date. `%N`
+  world, `%P` character, `%L` logs folder and date codes (`%Y-%m-%d`) in the name. The same tab
+  chooses which lines go in and what goes before each line. Saved into the world file as
+  `auto_log_file_name`, `log_output`, `log_input`, `log_notes`, `log_line_preamble_*`,
+  `write_world_name_to_log`.
+- **Commands and notes are no longer logged unless the world file says so** (`log_input`,
+  `log_notes`), as MUSHclient. They were logged when it said nothing. `GetOption` gives MUSHclient's
+  defaults for these options.
+
 ## 0.10.0 - 2026-12-21
 
 - **The output buffer size is a setting**, as MUSHclient's "lines in output buffer": the world file's

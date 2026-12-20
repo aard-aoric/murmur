@@ -151,6 +151,7 @@ MainWindow::MainWindow(World *world) : m_world(world)
     configure->addAction("Keys...", this, [this] { doCommand("ConfigureKeypad"); });
     configure->addAction("Macros...", this, [this] { doCommand("ConfigureMacros"); });
     configure->addAction("Output...", this, [this] { doCommand("ConfigureOutput"); });
+    configure->addAction("Logging...", this, [this] { doCommand("ConfigureLogging"); });
     configure->addAction("Connecting...", this, [this] { doCommand("ConfigureNameAndPassword"); });
     // macOS moves it into the Murmur menu (next to the Apple menu); elsewhere it stays under Help
     QMenu *help = menuBar()->addMenu("Help");
@@ -526,6 +527,7 @@ bool MainWindow::doCommand(const QString &name)
         emit m_accels[key].shortcut->activated();
     }
     else if (n == "configureoutput") configDialog()->showTab(ConfigDialog::Output);
+    else if (n == "configurelogging") configDialog()->showTab(ConfigDialog::Logging);
     else if (n == "configurenameandpassword") configDialog()->showTab(ConfigDialog::Connecting);
     else return false;
     return true;

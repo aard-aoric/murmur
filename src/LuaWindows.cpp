@@ -554,7 +554,9 @@ int L_GetOption(lua_State *L)
     if (!o.contains(name)) {
         static const QMap<QString, double> dflt{{"enable_timers", 1}, {"enable_triggers", 1}, {"enable_aliases", 1},
                                                {"utf_8", 1}, {"show_bold", 0}, {"underline_hyperlinks", 1},
-                                               {"output_font_height", 12}, {"max_output_lines", 5000}};
+                                               {"output_font_height", 12}, {"max_output_lines", 5000},
+                                               {"log_output", 1}, {"log_input", 0}, {"log_notes", 0},
+                                               {"write_world_name_to_log", 1}};
         lua_pushnumber(L, dflt.value(name, -1));
         return 1;
     }
@@ -707,19 +709,7 @@ int L_GetLineInfo(lua_State *L)
     return 1;
 }
 
-int L_OpenLog(lua_State *L)
-{
-    World *w = world(L);
-    if (w->log) return pushCode(L, ec("eLogFileAlreadyOpen"));
-    QString name = optStr(L, 1).replace('\\', '/');
-    if (name.isEmpty()) name = w->appDir + "logs/" + w->worldName + ".txt";
-    QDir().mkpath(QFileInfo(name).absolutePath());
-    auto f = std::make_unique<QFile>(name);
-    if (!f->open(QIODevice::WriteOnly | (optBool(L, 2) ? QIODevice::Append : QIODevice::Truncate)))
-        return pushCode(L, ec("eCouldNotOpenFile"));
-    w->log = std::move(f);
-    return pushCode(L, ec("eOK"));
-}
+int L_OpenLog(lua_State *L) { return pushCode(L, ec(world(L)->openLog(optStr(L, 1), optBool(L, 2)))); }
 int L_CloseLog(lua_State *L)
 {
     World *w = world(L);

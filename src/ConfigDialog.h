@@ -11,7 +11,7 @@ class World;
 class ConfigDialog : public QDialog {
     Q_OBJECT
 public:
-    enum Tab { Aliases, Triggers, Timers, Keys, Macros, Output, Connecting };
+    enum Tab { Aliases, Triggers, Timers, Keys, Macros, Output, Logging, Connecting };
     ConfigDialog(World *world, QWidget *parent);
     void showTab(Tab tab);
     // Tests (--config): types the text into the tab's test box, presses Test, returns what it shows

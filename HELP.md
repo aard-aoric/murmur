@@ -68,13 +68,20 @@ kept as they are.
 MUSHclient: the world file's `max_output_lines`, 200 to 500,000, 5,000 when it is not set; a smaller
 number drops the oldest lines at once. Plugins read and change it with `GetOption` / `SetOption`.
 
+**Configure > Logging...**: as MUSHclient's Logging page. **Automatically log to this file**: empty
+is off; filled in, Murmur opens that file each time it connects (before logging in) and adds to it,
+headed with the world name and date. In the name `%N` is the world, `%P` the character, `%L` the logs
+folder, and date codes such as `%Y-%m-%d` give a new file each day: `%Laardwolf %Y-%m-%d.txt`. Also
+which lines go in (output; commands and notes are off unless set, as MUSHclient) and what goes before
+each line (`[%H:%M:%S] `). Scripts log by hand with `OpenLog` / `CloseLog` (`lg` in CommanderX).
+
 **Configure > Connecting...**: the auto-login: character name, password, how to log in, and text
 to send after logging in. This is what Murmur types for you; your password in the game is changed
 in the game (`password <old> <new>`), then here. The world file keeps the password in base64, as
 MUSHclient does: scrambled, not encrypted.
 
 From a plugin or the command line: `DoCommand("ConfigureAliases")`, `"ConfigureTriggers"`,
-`"ConfigureTimers"`, `"ConfigureKeypad"`, `"ConfigureMacros"`, `"ConfigureOutput"`, `"ConfigureNameAndPassword"`,
+`"ConfigureTimers"`, `"ConfigureKeypad"`, `"ConfigureMacros"`, `"ConfigureOutput"`, `"ConfigureLogging"`, `"ConfigureNameAndPassword"`,
 `"TestTrigger"`; `DoCommand("MacroF2")`, `"MacroShiftF2"`, `"MacroCtrlF2"` press a macro's key.
 
 ### Trace
@@ -189,7 +196,7 @@ list: for a load that lasts, use Add....
 | `src/Plugin.*` | plugin XML + one Lua state per plugin |
 | `src/PluginsDialog.*` | the Plugins window |
 | `src/Updates.*` | Check for Updates (git in the clone Murmur was built from) |
-| `src/ConfigDialog.*` | the Configuration window (aliases, triggers, timers and their tests, keys, macros, output, connecting) |
+| `src/ConfigDialog.*` | the Configuration window (aliases, triggers, timers and their tests, keys, macros, output, logging, connecting) |
 | `src/PluginCheck.*` | the plugin test (`--check`) |
 | `src/Telnet.*` | socket + IAC/SB parsing |
 | `src/Ansi.*` | colour codes to styled runs |

@@ -7,6 +7,7 @@
 #include <QComboBox>
 #include <QDateTime>
 #include <QDoubleSpinBox>
+#include <QFileDialog>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -545,6 +546,87 @@ private:
     QSpinBox *m_lines;
 };
 
+// Logging (MUSHclient's Configure > Logging): the automatic log on connect, which lines go in, and
+// what goes in front of each line. File > Log Session's job is done by OpenLog (lg in CommanderX).
+class LoggingPage : public Page {
+public:
+    explicit LoggingPage(World *world) : m_world(world)
+    {
+        m_file = new QLineEdit;
+        m_file->setPlaceholderText("empty = off, e.g. %Laardwolf %Y-%m-%d.txt");
+        auto *browse = new QPushButton("Browse...");
+        connect(browse, &QPushButton::clicked, this, [this] {
+            const QString f = QFileDialog::getSaveFileName(this, "Automatic log file", m_world->appDir + "logs/",
+                                                           "Text files (*.txt);;All files (*)", nullptr,
+                                                           QFileDialog::DontConfirmOverwrite);
+            if (!f.isEmpty()) m_file->setText(f.startsWith(m_world->appDir) ? f.mid(m_world->appDir.size()) : f);
+        });
+        auto *fileRow = new QHBoxLayout;
+        fileRow->addWidget(m_file, 1);
+        fileRow->addWidget(browse);
+        m_worldName = new QCheckBox("Write the world name and date at the top");
+        m_output = new QCheckBox("Output");
+        m_input = new QCheckBox("Commands");
+        m_notes = new QCheckBox("Notes");
+        auto *kinds = new QHBoxLayout;
+        for (QCheckBox *c : {m_output, m_input, m_notes}) kinds->addWidget(c);
+        kinds->addStretch();
+        for (QLineEdit *&e : m_preamble) e = new QLineEdit;
+        auto *save = new QPushButton("Save");
+        save->setToolTip("Used from the next connection on; saved into the world file");
+        connect(save, &QPushButton::clicked, this, [this] {
+            QMap<QString, QString> &o = m_world->options;
+            o["auto_log_file_name"] = m_file->text().trimmed();
+            o["write_world_name_to_log"] = m_worldName->isChecked() ? "y" : "n";
+            o["log_output"] = m_output->isChecked() ? "y" : "n";
+            o["log_input"] = m_input->isChecked() ? "y" : "n";
+            o["log_notes"] = m_notes->isChecked() ? "y" : "n";
+            for (int i = 0; i < 3; ++i) o["log_line_preamble_" + kKinds[i]] = m_preamble[i]->text();
+            m_world->saveWorldFile();
+        });
+        auto *form = new QFormLayout;
+        form->addRow("Automatically log to this file", fileRow);
+        form->addRow("", m_worldName);
+        form->addRow("What to log", kinds);
+        form->addRow("Before each output line", m_preamble[0]);
+        form->addRow("Before each command", m_preamble[1]);
+        form->addRow("Before each note", m_preamble[2]);
+        auto *note = new QLabel(
+            "As MUSHclient: the automatic log opens each time Murmur connects and is added to, never replaced. "
+            "In the file name <b>%N</b> is the world, <b>%P</b> the character, <b>%L</b> the logs folder; date "
+            "codes such as <b>%Y-%m-%d</b> give a new file each day. A name without a folder is in the client "
+            "folder. Before each line: time codes such as <b>[%H:%M:%S]</b>. "
+            "<b>lg</b> (CommanderX) still opens a log of its own by hand.");
+        note->setWordWrap(true);
+        auto *layout = new QVBoxLayout(this);
+        layout->addLayout(form);
+        layout->addWidget(note);
+        layout->addStretch();
+        auto *row = new QHBoxLayout;
+        row->addStretch();
+        row->addWidget(save);
+        layout->addLayout(row);
+        refresh();
+    }
+    void refresh() override
+    {
+        const QMap<QString, QString> &o = m_world->options;
+        m_file->setText(o.value("auto_log_file_name"));
+        m_worldName->setChecked(m_world->optionOn("write_world_name_to_log"));
+        m_output->setChecked(m_world->logs("output"));
+        m_input->setChecked(m_world->logs("input"));
+        m_notes->setChecked(m_world->logs("notes"));
+        for (int i = 0; i < 3; ++i) m_preamble[i]->setText(o.value("log_line_preamble_" + kKinds[i]));
+    }
+
+private:
+    inline static const QString kKinds[3] = {"output", "input", "notes"};
+    World *m_world;
+    QLineEdit *m_file;
+    QCheckBox *m_worldName, *m_output, *m_input, *m_notes;
+    QLineEdit *m_preamble[3];
+};
+
 // Auto-login (MUSHclient's Configure > Connecting). The game's own password is changed in the game.
 class LoginPage : public Page {
 public:
@@ -621,6 +703,7 @@ ConfigDialog::ConfigDialog(World *world, QWidget *parent) : QDialog(parent)
     m_tabs->addTab(new KeysPage(world), "Keys");
     m_tabs->addTab(new MacrosPage(world), "Macros");
     m_tabs->addTab(new OutputPage(world), "Output");
+    m_tabs->addTab(new LoggingPage(world), "Logging");
     m_tabs->addTab(new LoginPage(world), "Connecting");
     connect(m_tabs, &QTabWidget::currentChanged, this, [this](int i) { static_cast<Page *>(m_tabs->widget(i))->refresh(); });
     auto *close = new QPushButton("Close");

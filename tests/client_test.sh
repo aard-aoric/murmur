@@ -34,13 +34,14 @@ session() {   # $1 = session number
   while [ ! -s "$T/mud$1.out" ]; do sleep 0.1; done
   PORT=$(head -1 "$T/mud$1.out")
   WPORT=$PORT
+  # WORLD_EXTRA: more <world> attributes for this session
   # SAVED_PORT=1: the world file names a dead port, window.ini (Connection Settings) the real one
   if [ -n "$SAVED_PORT" ]; then WPORT=1; printf '[world]\nhost=127.0.0.1\nport=%s\n' "$PORT" > "$T/window.ini"; fi
   # password "s3cret;x" (with a ';') stored base64 like MUSHclient does
   cat > "$T/test.mcl" <<XML
 <?xml version="1.0" encoding="iso-8859-1"?>
 <muclient><world id="$WORLD_ID" name="Test" site="127.0.0.1" port="$WPORT" player="tester"
-  password="czNjcmV0O3g=" password_base64="y" connect_method="2" />
+  password="czNjcmV0O3g=" password_base64="y" connect_method="2" $WORLD_EXTRA/>
 <keypad><key name="8"><send>north</send></key><key name="1"></key><key name="Ctrl++"><send>down</send></key></keypad>
 <macros><macro name="F2" type="send_now"><send>wal fromF2</send></macro><macro name="F3+Shift" type="replace"><send>look </send></macro>
 <macro name="F5+Ctrl" type="insert"><send>INS</send></macro><macro name="look" type="replace"><send>look </send></macro></macros>
@@ -92,7 +93,7 @@ session 1 --click 110,110 "$@" --rclick 900,500 \
   --exec '\\\PlaySound(0, "1beep.wav", false, 0, 0) PlaySound(0, "2beeps.wav", false, 0, 0) print("SOUNDS", GetSoundStatus(1), GetSoundStatus(2)) StopSound(2)' \
   --exec '\\\Simulate([[QUOTE he said "hi" \{ x]] .. "\n")' \
   --exec '\\\CallPlugin("aaaaaaaaaaaaaaaaaaaaaaaa", "probe_cmd")' \
-  --exec '\\\SetAlphaOption("log_line_preamble_notes", "[%H:%M:%S] ") OpenLog(GetInfo(66) .. "logs\\lgtest.txt", false) Note("LOGGED NOTE") CloseLog() local f = io.open(GetInfo(66) .. "logs/lgtest.txt") local t = f:read("*a") f:close() print("LOGTIME", t:match("^%[%d%d:%d%d:%d%d%] LOGGED NOTE") ~= nil)' \
+  --exec '\\\print("LOGNOTESDEFAULT", GetOption("log_notes")) SetOption("log_notes", 1) SetAlphaOption("log_line_preamble_notes", "[%H:%M:%S] ") OpenLog(GetInfo(66) .. "logs\\lgtest.txt", false) Note("LOGGED NOTE") CloseLog() local f = io.open(GetInfo(66) .. "logs/lgtest.txt") local t = f:read("*a") f:close() print("LOGTIME", t:match("^%[%d%d:%d%d:%d%d%] LOGGED NOTE") ~= nil)' \
   --exec '\\\local k = table.concat(AcceleratorList(), ",") Accelerator("Numpad8", "x") RestoreAccelerator("Numpad8") print("KEYPAD", k, table.concat(AcceleratorList(), ","):find("numpad8 = north") ~= nil) print("NAMEDMACRO", table.concat(AcceleratorList(), ","):find("ctrl+l = look ", 1, true) ~= nil)' \
   --exec '\\\AppendToNotepad("np", "a\r\n", "b") local t = GetNotepadText("NP") ReplaceNotepad("np", "x") local f = GetInfo(66) .. "logs/np.txt" local saved = SaveNotepad("np", f) local h = io.open(f) local s = h:read("*a") h:close() os.remove(f) print("NOTEPAD", t == "a\r\nb", GetNotepadLength("np") == 1, #t == 4, table.concat(GetNotepadList(), ","), GetNotepadText("np"), saved, s, NotepadColour("np", "whitesmoke", "#102030"), NotepadColour("np", "nosuchcolour", "red"), NotepadReadOnly("np"), NotepadSaveMethod("np", 2), CloseNotepad("np"), GetNotepadList(), GetNotepadText("np") == "", ActivateNotepad("np"))' \
   --exec 'npal one' --exec 'npal two' \
@@ -132,9 +133,10 @@ cp "$T/test.mcl" "$T/saved1.mcl"   # session 2 writes a new one
 session 2
 cmp -s "$T/test.mcl" "$T/test2-written.mcl" && touch "$T/unchanged2"   # session 2 changes no world item
 # a full buffer (5000 lines, MUSHclient's default) scrolled back: new lines must not slide the text up (splitscreen, live 13 Dec)
-session 3 --exec '\\\for i = 1, 5100 do Simulate("fill " .. i .. "\n") end DoAfterSpecial(1, [[SetScroll(2500 * GetInfo(212), true) top0 = GetInfo(296) / GetInfo(212) for i = 1, 50 do Simulate("more " .. i .. "\n") end print("FULLSCROLL", top0 - GetInfo(296) / GetInfo(212))]], 12)' \
+WORLD_EXTRA='auto_log_file_name="logs/%N auto %Y.txt" log_input="y" ' session 3 --exec '\\\for i = 1, 5100 do Simulate("fill " .. i .. "\n") end DoAfterSpecial(1, [[SetScroll(2500 * GetInfo(212), true) top0 = GetInfo(296) / GetInfo(212) for i = 1, 50 do Simulate("more " .. i .. "\n") end print("FULLSCROLL", top0 - GetInfo(296) / GetInfo(212))]], 12)' \
   --exec '\\\DoAfterSpecial(2.5, [[local d = GetOption("max_output_lines") print("MAXLINES", d, GetLinesInBufferCount(), SetOption("max_output_lines", 199) == error_code.eOptionOutOfRange, SetOption("max_output_lines", 250), GetOption("max_output_lines"), GetLinesInBufferCount())]], 12)'
 cp "$T/test.mcl" "$T/saved3.mcl"
+cat "$T"/logs/Test\ auto\ 20*.txt > "$T/autolog3.txt" 2>/dev/null
 # the Plugins window's choices (plugins.ini): a world-list plugin removed, a file added, one turned off
 cat > "$T/added.xml" <<XML
 <?xml version="1.0" encoding="iso-8859-1"?>
@@ -253,6 +255,8 @@ check "send_to 14 gets TriggerStyleRuns"   'has "PROBE TSR 2 two"'
 check "skipped plugins stay quiet"         '! has "Please download and install" && ! has "is skipped" && ! has "Please make sure it can be enabled"'
 check "Simulate drops \\r (chat echo blanks)" 'has "PROBE CR dropped"'
 check "log lines get the time (lg)"        'has "LOGTIME true"'
+check "log_notes off unless the world file says, as MUSHclient" 'grep -qx "LOGNOTESDEFAULT.0" "$T/client1.out"'
+check "auto_log_file_name: opened on connect (%N, %Y), world name header, login typed, output" 'grep -qx "Test - .*[AP]M" "$T/autolog3.txt" && grep -qx -- "-*-" "$T/autolog3.txt" && grep -qx "tester" "$T/autolog3.txt" && grep -qx "fill 5100" "$T/autolog3.txt"'
 check "agrees to Aardwolf option 102 (DO 102)" 'mud "[253, 102]"'
 check "terminal type: WILL TTYPE"           'mud "[251, 24]"'
 check "terminal type answers as MUSHclient" 'mud "\"ttype\": [\"MUSHclient" && mud "\"ANSI\", \"MTTS 269\"]"'

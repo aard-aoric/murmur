@@ -184,6 +184,13 @@ public:
     long linesReceived = 0;
     // log file (OpenLog / WriteLog / CloseLog): output, notes and input lines while open
     std::unique_ptr<QFile> log;
+    // Logging, as MUSHclient: log_output is on, log_input / log_notes off unless the world file says
+    bool logs(const QString &kind) const
+    {
+        const QString v = options.value("log_" + kind, kind == "output" ? "y" : "n");
+        return v != "n" && v != "0";
+    }
+    const char *openLog(QString name, bool append);   // OpenLog; returns the error code name
     void reloadPlugin(const QString &id);   // ReloadPlugin: close, then load the file again
     void saveAllState();                    // Save("") and quitting; the world's own items into the world file
     void saveWorldFile();                   // the world's own items and login settings, if they changed
@@ -217,6 +224,7 @@ private:
     void finishNoteLine();
     void screendraw(int type, const QString &text);
     void writeLog(const QString &text, const QString &kind);   // kind: output / notes / input
+    void autoLog();   // auto_log_file_name, on connect
     void emitRun(const QString &text, const Style &style, bool note);   // shows it and keeps its style
     void endMudLine();
     void ensureLineStart();
