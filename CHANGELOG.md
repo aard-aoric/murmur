@@ -3,6 +3,14 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.12.1 - 2026-12-21
+
+- **Much less memory.** `rex.new` with a pattern it has seen before shares the one compiled regex.
+  The Aardwolf package's link finder (`findURLs` in `text_rect.lua` and `aard_lua_extras.lua`)
+  makes a new regex for every line, and each one kept its own compiled machine code until Lua's
+  collector got to it: about 300 MB after an hour of play. 20,000 of them now take under 5 MB
+  instead of about 90 MB.
+
 ## 0.12.0 - 2026-12-21
 
 - **View > Clear Output Buffer...** (Shift+Ctrl+C; on a Mac the Control key), as MUSHclient's

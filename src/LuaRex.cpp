@@ -8,6 +8,7 @@
 #include "LuaApi.h"
 #include "LuaUtil.h"
 
+#include <QHash>
 #include <QRegularExpression>
 
 using namespace LuaUtil;
@@ -35,6 +36,21 @@ QRegularExpression &checkRex(lua_State *L)
     return *ud->re;
 }
 
+// One compiled regex per pattern, shared: QRegularExpression copies share the compiled (JIT) code.
+// The package's findURLs (text_rect.lua, aard_lua_extras.lua) calls rex.new for every line, and Lua's
+// collector does not see the code each one holds: 2,000+ 128 KB blocks after an hour of play.
+static QRegularExpression sharedRegex(const QString &pattern, QRegularExpression::PatternOptions opts)
+{
+    static QHash<QPair<QString, int>, QRegularExpression> cache;
+    const QPair<QString, int> key(pattern, int(opts));
+    const auto it = cache.constFind(key);
+    if (it != cache.constEnd()) return it.value();
+    if (cache.size() >= 1000) cache.clear();   // patterns built from data: keep it small
+    QRegularExpression re(pattern, opts);
+    if (re.isValid()) cache.insert(key, re);
+    return re;
+}
+
 int rex_new(lua_State *L)
 {
     const int flags = int(optLong(L, 2));
@@ -46,7 +62,7 @@ int rex_new(lua_State *L)
     if (flags & UNGREEDY) opts |= QRegularExpression::InvertedGreedinessOption;
     QString pattern = QString::fromLatin1(toBytes(L, 1));
     if (flags & ANCHORED) pattern = "\\A(?:" + pattern + ")";
-    auto *re = new QRegularExpression(pattern, opts);
+    auto *re = new QRegularExpression(sharedRegex(pattern, opts));
     if (!re->isValid()) {
         const QString err = QString("%1 (pattern offset: %2)").arg(re->errorString()).arg(re->patternErrorOffset() + 1);
         delete re;

@@ -110,6 +110,7 @@ session 1 --click 110,110 "$@" --rclick 900,500 \
   --exec 'cla' \
   --exec '\\\SetAlphaOption("player", "renamed") SetOption("keypad_enable", 1) print("LOGINNAME", GetInfo(3))' \
   --exec '\\\print("CONFIGCMD", DoCommand("ConfigureTimers"), DoCommand("TestTrigger"), DoCommand("NoSuchCommand"))' \
+  --exec '\\\local a, b = rex.new("abc"), rex.new("abc", rex.flags().CASELESS) local c = rex.new("abc") a = nil collectgarbage() collectgarbage() print("REXSHARED", c:match("xABC") == nil, b:match("xABC") == 2, c:match("abc") == 1, pcall(rex.new, "(") == false)' \
   --exec '\\\print("LIBS", bit.test(6, 2), bit.clear(7, 2), utils.tohex(utils.md5("abc")))' \
   --exec '\\\print("BASE64", Base64Encode("swordfish"), Base64Decode("c3dvcmRmaXNo"), Base64Encode(string.rep("a", 60), true):find("\r\n", 1, true))' \
   --exec '\\\package.path = "./casetest/?.lua;" .. package.path print("CASE", require("mixedcase"), io.open("CASETEST/MIXEDCASE.LUA") ~= nil, PlaySound(0, "1BEEP.WAV", false, 0, 0))' \
@@ -250,6 +251,7 @@ if [ -n "$TWX" ]; then
 else
   echo "SKIP  TextWindowX checks (TextWindowX.xml not installed)"
 fi
+check "rex.new: same pattern shared, flags kept apart, a collected copy leaves the others working" 'has "REXSHARED true true true true"'
 check "MUSHclient bit + utils extras"      'has "LIBS true 5 900150983CD24FB0D6963F7D28E17F72"'
 check "trigger script gets the style runs" 'has "PROBE styles 2 green true"'
 check "send_to 14 gets TriggerStyleRuns"   'has "PROBE TSR 2 two"'
