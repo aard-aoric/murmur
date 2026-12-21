@@ -261,7 +261,7 @@ void OutputArea::mouseMoved(QPoint pos, Qt::KeyboardModifiers mods)
     if (hs != oldHs) {
         const QString tip = h->second.tooltip;
         call(w, h->second.mouseOver, 0, hs);
-        if (!tip.isEmpty()) QToolTip::showText(m_overlay->mapToGlobal(pos), QString(tip).replace('\t', '\n'), m_overlay);
+        if (!tip.isEmpty() && m_world->tooltips) QToolTip::showText(m_overlay->mapToGlobal(pos), QString(tip).replace('\t', '\n'), m_overlay);
     } else if (h->second.flags & 1) {
         call(w, h->second.mouseOver, kNotFirst, hs);
     }

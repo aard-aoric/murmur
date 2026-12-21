@@ -67,6 +67,7 @@ public:
 
     // setup
     QString appDir;            // GetInfo(66): client directory, ends with '/'
+    bool tooltips = true;      // murmur.ini [display] tooltips=off: no hover text (a phone has no mouse)
     QString pluginsDir;        // GetInfo(60)
     QString stateDir;          // where we save plugin state, ends with '/'
     QString importStateDir;    // MUSHclient's state folder, read once per plugin (never written)

@@ -3,6 +3,12 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.14.0 - 2026-12-21
+
+- **Hover text can be turned off.** `tooltips=off` in `murmur.ini` `[display]` stops every hover
+  text: miniwindow hotspot tips, link tips in the output and the dialogs' tips. On a touch screen a
+  tap is also a hover, and the tip covers part of a small screen.
+
 ## 0.13.0 - 2026-12-21
 
 - **Lua memory in the Plugins window.** A **Lua memory** column shows what each plugin's Lua uses,

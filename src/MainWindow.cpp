@@ -231,12 +231,22 @@ private:
     int m_width;
 };
 
+// Swallows the tooltip event every widget gets on hover (tooltips=off).
+class NoTooltips : public QObject {
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject *, QEvent *e) override { return e->type() == QEvent::ToolTip; }
+};
+
 // For a phone (Murmur over VNC, a touch screen), murmur.ini [display]:
 //   scrollbar_width=N   the output's scroll bar N pixels wide, easier to grab with a finger
+//   tooltips=off        no hover text: a tap on a touch screen is a hover too, and the tip covers the small screen
 //   (input_position=top is read where the window is laid out)
 void MainWindow::phoneSettings()
 {
     const QSettings ini(m_world->appDir + "murmur.ini", QSettings::IniFormat);
+    m_world->tooltips = ini.value("display/tooltips").toString() != "off";
+    if (!m_world->tooltips) qApp->installEventFilter(new NoTooltips(qApp));   // the widgets' own tips (dialogs)
     const int barWidth = ini.value("display/scrollbar_width").toInt();
     if (barWidth > 0) {
         auto *style = new WideBarStyle(qBound(8, barWidth, 60));
@@ -482,7 +492,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
             const QPoint pos = me->position().toPoint();
             const bool onLink = !m_output->anchorAt(pos).isEmpty();
             m_output->viewport()->setCursor(onLink ? Qt::PointingHandCursor : Qt::IBeamCursor);
-            if (onLink) QToolTip::showText(me->globalPosition().toPoint(), m_output->cursorForPosition(pos).charFormat().toolTip());
+            if (onLink && m_world->tooltips) QToolTip::showText(me->globalPosition().toPoint(), m_output->cursorForPosition(pos).charFormat().toolTip());
             else QToolTip::hideText();
         }
     }
