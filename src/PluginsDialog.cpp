@@ -25,15 +25,32 @@
 #include <QVBoxLayout>
 
 namespace {
-enum Column { On, Name, Version, File, Purpose };
+enum Column { On, Name, Version, Memory, File, Purpose };
+
+QString sizeText(qint64 bytes)
+{
+    if (bytes < 1024 * 1024) return QString("%1 KB").arg((bytes + 1023) / 1024);
+    return QString("%1 MB").arg(bytes / (1024.0 * 1024.0), 0, 'f', 1);
+}
+
+// the Lua memory column sorts by bytes, not by its text
+struct SizeItem : QTableWidgetItem {
+    explicit SizeItem(qint64 bytes) : QTableWidgetItem(sizeText(bytes)), bytes(bytes)
+    { setTextAlignment(Qt::AlignRight | Qt::AlignVCenter); }
+    bool operator<(const QTableWidgetItem &other) const override
+    { return bytes < static_cast<const SizeItem &>(other).bytes; }
+    qint64 bytes;
+};
 }
 
 PluginsDialog::PluginsDialog(World *world, QWidget *parent) : QDialog(parent), m_world(world)
 {
-    setWindowTitle("Plugins");
     resize(760, 460);
-    m_table = new QTableWidget(0, 5, this);
-    m_table->setHorizontalHeaderLabels({"On", "Name", "Version", "File", "Purpose"});
+    m_table = new QTableWidget(0, 6, this);
+    m_table->setHorizontalHeaderLabels({"On", "Name", "Version", "Lua memory", "File", "Purpose"});
+    m_table->horizontalHeaderItem(Memory)->setToolTip("What the plugin's Lua uses now, garbage not yet collected "
+        "included (Collect garbage shows what it really keeps). Click a heading to sort.");
+    m_table->horizontalHeader()->setSortIndicator(-1, Qt::AscendingOrder);   // load order until a heading is clicked
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_table->setSelectionMode(QAbstractItemView::SingleSelection);
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -54,6 +71,8 @@ PluginsDialog::PluginsDialog(World *world, QWidget *parent) : QDialog(parent), m
     button("Reload", "Load the selected plugin's file again (after editing it)", &PluginsDialog::reload);
     button("Test", "Run the selected plugin's file alone, offline, and list its errors", &PluginsDialog::test);
     button("Info", "The selected plugin's description", &PluginsDialog::showInfo);
+    button("Collect garbage", "Run Lua's garbage collector in every plugin, then show what each really keeps",
+           &PluginsDialog::collectGarbage);
     buttons->addStretch();
     auto *close = new QPushButton("Close");
     connect(close, &QPushButton::clicked, this, &QDialog::close);
@@ -74,15 +93,28 @@ PluginsDialog::PluginsDialog(World *world, QWidget *parent) : QDialog(parent), m
         m_world->savePluginChoices();
     });
     connect(m_table, &QTableWidget::cellDoubleClicked, this, &PluginsDialog::showInfo);
-    connect(world, &World::pluginsChanged, this, &PluginsDialog::refresh);
+    connect(world, &World::pluginsChanged, this, [this] { refresh(); });
     refresh();
 }
 
-void PluginsDialog::refresh()
+void PluginsDialog::showEvent(QShowEvent *event)
+{
+    QDialog::showEvent(event);
+    refresh();   // the Lua memory as it is now
+}
+
+void PluginsDialog::collectGarbage()
+{
+    refresh(true);
+}
+
+void PluginsDialog::refresh(bool collect)
 {
     const QString keep = selectedId();
     m_filling = true;
+    m_table->setSortingEnabled(false);   // rows stay where they are put while filling
     m_table->setRowCount(0);
+    qint64 total = 0;
     for (const auto &p : m_world->plugins()) {
         const int row = m_table->rowCount();
         m_table->insertRow(row);
@@ -99,10 +131,16 @@ void PluginsDialog::refresh()
         m_table->setItem(row, Name, new QTableWidgetItem(p->name + (p->inert ? " (skipped)" : "")));
         m_table->setItem(row, Version, new QTableWidgetItem(p->versionText));
         m_table->setItem(row, File, new QTableWidgetItem(m_world->pluginListName(p->file)));
+        const qint64 bytes = p->luaMemory(collect);
+        total += bytes;
+        m_table->setItem(row, Memory, new SizeItem(bytes));
         m_table->setItem(row, Purpose, new QTableWidgetItem(p->purpose));
-        if (p->id == keep) m_table->selectRow(row);
     }
+    m_table->setSortingEnabled(true);
+    for (int row = 0; row < m_table->rowCount(); ++row)
+        if (m_table->item(row, On)->data(Qt::UserRole).toString() == keep) m_table->selectRow(row);
     m_table->resizeColumnsToContents();
+    setWindowTitle(QString("Plugins - Lua memory %1 in all").arg(sizeText(total)));
     m_filling = false;
 }
 

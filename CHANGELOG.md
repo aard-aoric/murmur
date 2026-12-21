@@ -3,6 +3,13 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.13.0 - 2026-12-21
+
+- **Lua memory in the Plugins window.** A **Lua memory** column shows what each plugin's Lua uses,
+  and the window title shows the total. Click a heading to sort, for example to put the biggest
+  first. **Collect garbage** runs Lua's garbage collector in every plugin first, so the numbers
+  show what each plugin really keeps. Plugins are not changed.
+
 ## 0.12.1 - 2026-12-21
 
 - **Much less memory.** `rex.new` with a pattern it has seen before shares the one compiled regex.

@@ -514,6 +514,13 @@ bool Plugin::runCode(const QByteArray &code, const QString &chunkName)
     return ok;
 }
 
+qint64 Plugin::luaMemory(bool collect)
+{
+    if (!L) return 0;
+    if (collect) lua_gc(L, LUA_GCCOLLECT, 0);
+    return qint64(lua_gc(L, LUA_GCCOUNT, 0)) * 1024 + lua_gc(L, LUA_GCCOUNTB, 0);
+}
+
 bool Plugin::pushFunction(lua_State *L, const QString &dottedName)
 {
     lua_pushvalue(L, LUA_GLOBALSINDEX);

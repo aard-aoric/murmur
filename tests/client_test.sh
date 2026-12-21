@@ -85,6 +85,7 @@ else
 fi
 session 1 --click 110,110 "$@" --rclick 900,500 \
   --config 'Aliases:wal hi' --config 'Aliases:zzz nothing' --config 'Triggers:CONFIG TRIGGER TEST' \
+  --plugins \
   --exec '\\\Simulate("CRTEST\r\n")' \
   --exec '\\\Note("SCREENDRAW CHECK")' \
   --exec 'probe multi' \
@@ -237,6 +238,7 @@ check "world items saved: attributes Murmur does not use kept, other sections ke
 check "world file not written when nothing changed" '[ -f "$T/unchanged2" ]'
 check "Configuration: alias test shows the alias and its send, sends nothing" 'has "CONFIGTEST World alias wal -> Output:|WORLDALIAS hi" && ! mud "\"wal hi\""'
 check "Configuration: alias test with no match says so" 'has "CONFIGTEST No alias matches"'
+check "Plugins window: Lua memory per plugin and in all" 'grep -qE "^PLUGINSTEST Plugins - Lua memory [0-9.]+ (KB|MB) in all\|.*TestProbe=[0-9.]+ (KB|MB)" "$T/client1.out"'
 check "Configuration: trigger test runs the line through the triggers" 'has "CONFIG TRIGGER FIRED TEST"'
 check "DoCommand opens the Configuration window" 'has "CONFIGCMD 0 0 30054"'
 check "Check for Updates names the version, lists the new commit and pulls nothing" 'grep -qF "UPDATES You have Murmur $V. 1 update on GitHub:||$(git log -1 --format="%h %s" --abbrev=7)" "$T/updates.out" && [ "$(git -C "$T/clone" rev-parse HEAD)" = "$(git rev-parse HEAD~1)" ]'

@@ -147,6 +147,10 @@ bottom, Cmd/Ctrl F and G), the font items and Plugins....
 | **Reload** | loads the selected plugin's file again (after editing it) | |
 | **Test** | runs the selected plugin's file alone and lists what went wrong | |
 | **Info** (or a double click) | shows the plugin's description | |
+| **Collect garbage** | runs Lua's garbage collector in every plugin, then shows what each really keeps | |
+
+The **Lua memory** column shows what each plugin's Lua uses now, including garbage not yet
+collected; the window title shows the total. Click a heading to sort by it.
 
 Murmur keeps these choices in `run/client/plugins.ini` and never changes the world file. At start
 it loads the world file's plugins, minus the ones removed, plus the ones added, then turns off the

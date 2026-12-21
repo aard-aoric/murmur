@@ -6,6 +6,7 @@
 #include "Updates.h"
 #include "Plugin.h"
 #include "PluginCheck.h"
+#include "PluginsDialog.h"
 #include "World.h"
 
 #include <QApplication>
@@ -13,6 +14,8 @@
 #include <cstring>
 #include <QContextMenuEvent>
 #include <QMouseEvent>
+#include <QPushButton>
+#include <QTableWidget>
 #include <QScreen>
 #include <QDir>
 #include <QFileInfo>
@@ -211,6 +214,25 @@ int main(int argc, char *argv[])
             std::fflush(stdout);
         });
     }
+
+    // --plugins (tests): the Plugins window 2.5 s after start, Collect garbage pressed; prints PLUGINSTEST with
+    // its title, then each row's name and Lua memory. With MURMUR_SNAPSHOT=file.png, a picture goes to file-plugins.png.
+    if (args.contains("--plugins"))
+        QTimer::singleShot(2500, &window, [&window] {
+            for (QAction *a : window.findChildren<QAction *>())
+                if (a->text() == "Plugins...") a->trigger();
+            auto *dialog = window.findChild<PluginsDialog *>();
+            for (QPushButton *b : dialog->findChildren<QPushButton *>())
+                if (b->text() == "Collect garbage") b->click();
+            const QTableWidget *table = dialog->findChild<QTableWidget *>();
+            QStringList rows;
+            for (int r = 0; r < table->rowCount(); ++r)
+                rows << table->item(r, 1)->text() + "=" + table->item(r, 3)->text();
+            std::printf("PLUGINSTEST %s|%s\n", qPrintable(dialog->windowTitle()), qPrintable(rows.join('|')));
+            const QString snapshot = qEnvironmentVariable("MURMUR_SNAPSHOT");
+            if (!snapshot.isEmpty()) dialog->grab().save(QString(snapshot).replace(".png", "-plugins.png"));
+            std::fflush(stdout);
+        });
 
     // --check-updates (tests): Check for Updates 1 s after start, its answer printed as UPDATES ...
     if (args.contains("--check-updates"))

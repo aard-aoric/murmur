@@ -72,6 +72,9 @@ public:
               QVariantList *results = nullptr, bool *found = nullptr);
     bool hasFunction(const QString &function);
     void setGlobal(const char *name, const QVariant &value);
+    // What its Lua uses now, in bytes (garbage not yet collected included); 0 without Lua.
+    // collect = Lua's full garbage collection first: what is really kept (the Plugins window).
+    qint64 luaMemory(bool collect = false);
 
     // Pushes the named function onto L; false (nothing pushed) if there is none.
     static bool pushFunction(lua_State *L, const QString &dottedName);

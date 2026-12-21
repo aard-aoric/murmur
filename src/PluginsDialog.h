@@ -13,7 +13,9 @@ public:
     PluginsDialog(World *world, QWidget *parent);
 
 private:
-    void refresh();           // the table from the loaded plugins
+    void refresh(bool collect = false);   // the table from the loaded plugins; collect = garbage first
+    void collectGarbage();
+    void showEvent(QShowEvent *event) override;
     QString selectedId() const;
     void add();
     void addFile(const QString &path);   // loads it and keeps it in the list for next time
