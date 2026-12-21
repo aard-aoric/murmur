@@ -3,6 +3,11 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.15.0 - 2026-12-21
+
+- **The mouse pointer can be hidden.** `mouse_pointer=off` in `murmur.ini` `[display]` hides it
+  everywhere in Murmur. On a touch screen it stays where the last tap was, on top of the text.
+
 ## 0.14.0 - 2026-12-21
 
 - **Hover text can be turned off.** `tooltips=off` in `murmur.ini` `[display]` stops every hover

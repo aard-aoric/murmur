@@ -241,12 +241,14 @@ public:
 // For a phone (Murmur over VNC, a touch screen), murmur.ini [display]:
 //   scrollbar_width=N   the output's scroll bar N pixels wide, easier to grab with a finger
 //   tooltips=off        no hover text: a tap on a touch screen is a hover too, and the tip covers the small screen
+//   mouse_pointer=off   no mouse pointer: a finger needs none, and it sits on the text where the last tap was
 //   (input_position=top is read where the window is laid out)
 void MainWindow::phoneSettings()
 {
     const QSettings ini(m_world->appDir + "murmur.ini", QSettings::IniFormat);
     m_world->tooltips = ini.value("display/tooltips").toString() != "off";
     if (!m_world->tooltips) qApp->installEventFilter(new NoTooltips(qApp));   // the widgets' own tips (dialogs)
+    if (ini.value("display/mouse_pointer").toString() == "off") QApplication::setOverrideCursor(Qt::BlankCursor);   // beats every widget's
     const int barWidth = ini.value("display/scrollbar_width").toInt();
     if (barWidth > 0) {
         auto *style = new WideBarStyle(qBound(8, barWidth, 60));
