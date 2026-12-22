@@ -31,6 +31,9 @@
 #include <QKeyEvent>
 #include <QMenuBar>
 #include <QScrollBar>
+#include <QScroller>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QProxyStyle>
 #include <QTextBlock>
 #include <QToolTip>
@@ -107,6 +110,7 @@ MainWindow::MainWindow(World *world) : m_world(world)
     m_output->viewport()->setMouseTracking(true);
 
     m_input = new CommandLine;
+    m_input->installEventFilter(this); installEventFilter(this);   // inputRectCue (the cue file is known only later)
     m_input->setFont(clientFont(world, "input"));
     // colours from the world file, as MUSHclient (its defaults: black text on white)
     const QColor inputBack(world->options.value("input_background_colour", "white"));
@@ -242,6 +246,8 @@ public:
 //   scrollbar_width=N   the output's scroll bar N pixels wide, easier to grab with a finger
 //   tooltips=off        no hover text: a tap on a touch screen is a hover too, and the tip covers the small screen
 //   mouse_pointer=off   no mouse pointer: a finger needs none, and it sits on the text where the last tap was
+//   touch_scroll=on     a one-finger drag scrolls (VNC sends a finger as the left mouse button): the output, and in a
+//                       miniwindow whatever the mouse wheel scrolls there; other drags (move, resize, scroll bar) stay
 //   (input_position=top is read where the window is laid out)
 void MainWindow::phoneSettings()
 {
@@ -249,12 +255,28 @@ void MainWindow::phoneSettings()
     m_world->tooltips = ini.value("display/tooltips").toString() != "off";
     if (!m_world->tooltips) qApp->installEventFilter(new NoTooltips(qApp));   // the widgets' own tips (dialogs)
     if (ini.value("display/mouse_pointer").toString() == "off") QApplication::setOverrideCursor(Qt::BlankCursor);   // beats every widget's
+    m_world->touchScroll = ini.value("display/touch_scroll").toString() == "on";   // miniwindows: OutputArea
+    if (m_world->touchScroll) QScroller::grabGesture(m_output->viewport(), QScroller::LeftMouseButtonGesture);
     const int barWidth = ini.value("display/scrollbar_width").toInt();
     if (barWidth > 0) {
         auto *style = new WideBarStyle(qBound(8, barWidth, 60));
         style->setParent(m_output->verticalScrollBar());   // goes with the bar
         m_output->verticalScrollBar()->setStyle(style);
     }
+}
+
+void soundCue(World *w, const QJsonObject &cue);   // LuaWindows.cpp
+
+// The input bar's place on the screen (once, then on every change), in the cue file: the phone page opens the
+// phone's keyboard on a tap there (a browser may open it only inside a tap, and the bar is only pixels to it)
+void MainWindow::inputRectCue()
+{
+    if (m_world->soundCueFile.isEmpty() || !m_input->isVisible()) return;
+    static QRect last;
+    const QRect r(m_input->mapToGlobal(QPoint(0, 0)), m_input->size());
+    if (r == last) return;
+    last = r;
+    soundCue(m_world, {{"input", QJsonArray{r.x(), r.y(), r.width(), r.height()}}});
 }
 
 int MainWindow::endPosition() const { return m_output->document()->characterCount() - 1; }
@@ -478,6 +500,9 @@ void MainWindow::mudLineDone(long line, bool omit)
 // Hyperlink: click runs the command (as if typed) or opens the web address.
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
+    if ((watched == m_input || watched == this)
+        && (event->type() == QEvent::Move || event->type() == QEvent::Resize || event->type() == QEvent::Show))
+        QTimer::singleShot(0, this, [this] { inputRectCue(); });   // after the layout settles
     if (watched == m_output->viewport()) {
         if (event->type() == QEvent::ContextMenu) {
             showOutputMenu(static_cast<QContextMenuEvent *>(event)->globalPos());

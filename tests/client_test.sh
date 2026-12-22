@@ -64,6 +64,7 @@ load=aard_GMCP_handler.xml, ${TWX:+TextWindowX.xml, }$PWD/tests/plugins/Test_Pro
 skip=Automatic_Backup.xml, plugin_list.xml, plugin_summary.xml, aard_package_update_checker.xml
 [sound]
 cue_file=cues.txt
+${INI_EXTRA:-}
 INI
   if [ -n "$STOP_SIGNAL" ]; then   # stopped by SIGTERM (docker stop) after 4 s instead of quitting by itself
     (cd "$T" && QT_QPA_PLATFORM=offscreen MURMUR_STDOUT=1 MURMUR_MUTE=1 MURMUR_MENU_LOG=1 "$APP" --size 1100x750 --quit-after 30 "$@" > "$T/client$1.out" 2>&1) &
@@ -75,6 +76,7 @@ INI
   fi
   wait $MUD
   tail -1 "$T/mud$1.out" > "$T/mud$1.json"
+  cp "$T/cues.txt" "$T/cues$1.txt" 2>/dev/null   # each start empties cues.txt (it writes the input bar's place)
 }
 
 if [ -n "$TWX" ]; then
@@ -153,6 +155,10 @@ rm -f "$T/window.ini"
 # SIGTERM (docker stop) quits like closing the window: the state of session 6 is there in session 7
 STOP_SIGNAL=1 session 6
 session 7
+# touch_scroll=on (phone): a tap on a miniwindow spot that takes the wheel still clicks; a one-finger drag there
+# scrolls it (wheel calls, finger down = back to older lines) and never presses it
+INI_EXTRA="[display]
+touch_scroll=on" session 8 --click 110,110 --drag 110,104,110,124 --drag 110,126,110,106
 # the plugin test (--check; the Plugins window's Test button): New...'s template, and a broken plugin
 sed -e 's/@NAME@/HelloX/g' -e 's/@COMMAND@/hx/g' -e 's/@ID@/dddddddddddddddddddddddd/' \
     -e 's/@PURPOSE@/Says hello/g' -e 's/@DATE@/2026-12-18 12:00:00/' src/templates/plugin.xml > "$T/HelloX.xml"
@@ -247,6 +253,10 @@ check "a <world> attribute it did not have is added (keypad_enable)" 'grep -qF "
 check "AddAlias from the command line fires" 'mud "\"cla sent\"" && ! mud "\"cla\""'
 check "world file keypad keys are accelerators, Restore gives them back" 'grep "^KEYPAD" "$T/client1.out" | grep -F "numpad8 = north" | grep -F "ctrl+add = down" | grep -vF "numpad1" | grep -qF " true"'
 check "miniwindow: click -> down, up"      'has "PROBE hotspot down hs" && has "PROBE hotspot up hs left=true"'
+check "cue file: the input bar's place on the screen (the phone opens its keyboard on a tap there)" \
+  'grep -qE "^\{\"input\":\[[0-9]+,[0-9]+,[1-9][0-9]*,[1-9][0-9]*\]\}$" "$T/cues1.txt"'
+check "touch_scroll: a tap on a wheel spot still clicks, a drag scrolls without a press" \
+  '[ "$(grep -c "PROBE hotspot down hs" "$T/client8.out")" = 1 ] && grep -qF "PROBE hotspot up hs left=true" "$T/client8.out" && grep -qF "PROBE wheel back=false" "$T/client8.out" && grep -qF "PROBE wheel back=true" "$T/client8.out"'
 if [ -n "$TWX" ]; then
   check "TextWindowX window via PPI"         'has "TWX true true"'
   check "TextWindowX title-bar drag moves it" 'grep -qE "DRAGGED 2[6-9][0-9] 1[89][0-9]" "$T/client1.out"'
@@ -285,7 +295,7 @@ check "utils.hash is SHA-0 (as MUSHclient; DINV)" 'has "PROBE hash 0164b8a914cd2
 check "Get...Option on/off values are 1/0 (as MUSHclient)" 'has "PROBE option 1 "'
 check "script wildcards escaped (\\ and \")" 'has "PROBE quote [he said \"hi\" \\{ x]"'
 check "two sounds at once get two buffers"    'has "SOUNDS 1 1"'
-check "sound cues: play (relative to the client folder) and stop, one JSON line each" 'grep -qxF "{\"buffer\":1,\"loop\":false,\"pan\":0,\"play\":\"sounds/1beep.wav\",\"volume\":0}" "$T/cues.txt" && grep -qxF "{\"stop\":2}" "$T/cues.txt"'
+check "sound cues: play (relative to the client folder) and stop, one JSON line each" 'grep -qxF "{\"buffer\":1,\"loop\":false,\"pan\":0,\"play\":\"sounds/1beep.wav\",\"volume\":0}" "$T/cues1.txt" && grep -qxF "{\"stop\":2}" "$T/cues1.txt"'
 check "expand_variables: @name in match and send" 'has "PROBE expanded [Tester echo> ]" && ! has "Tester echo> {end running}"'
 check "max_output_lines: default 5000, 200 to 500000, smaller drops the oldest at once, saved" 'grep -qxF "MAXLINES 5000 5000 true 0 250 250" "$T/client3.out" && grep -qF "max_output_lines=\"250\"" "$T/saved3.mcl"'
 check "Clear Output Buffer: asks, then empties the output and the line list" 'grep -q "^CONFIRM Are you SURE you want to clear all [0-9]* lines in the output window?" "$T/client3.out" && grep -qx "CLEARED 0" "$T/client3.out" && ! grep -q "Welcome to the fake MUD" "$T/client3.out"'

@@ -27,7 +27,8 @@ which wins over the world file.
 | Wider scroll bar, easier to grab with a finger | | `[display]` `scrollbar_width=28` |
 | No hover text (touch screens: a tap is a hover too, and the tip covers a small screen) | | `[display]` `tooltips=off` |
 | No mouse pointer (touch screens: it stays where the last tap was, on the text) | | `[display]` `mouse_pointer=off` |
-| Sound cues for another program (a phone page that plays the sounds in a browser): each `PlaySound` and `StopSound` as a JSON line; Murmur empties the file at its first sound after starting | | `[sound]` `cue_file=sound-cues.txt` |
+| One-finger scrolling (touch screens): a drag scrolls the output, and in a miniwindow whatever the mouse wheel scrolls; taps still click, moving and resizing still drag | | `[display]` `touch_scroll=on` |
+| Sound cues for another program (a phone page that plays the sounds in a browser): each `PlaySound` and `StopSound` as a JSON line, and the input bar's place on the screen (`{"input":[x,y,w,h]}`, so a phone page can open the keyboard on a tap there); Murmur empties the file when it starts | | `[sound]` `cue_file=sound-cues.txt` |
 | Editor for the Plugins window's **Edit** and **New...** | | `[editor]` `command=code` (or `command=open -a BBEdit`) |
 
 Font sizes are in MUSHclient units: 12 looks like MUSHclient's 12. Without an `[editor]` command,

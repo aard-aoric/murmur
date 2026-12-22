@@ -3,6 +3,18 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.16.0 - 2026-12-22
+
+- **One-finger scrolling.** `touch_scroll=on` in `murmur.ini` `[display]` makes a one-finger drag
+  scroll, for a touch screen, where two fingers were needed. On the output it scrolls with
+  momentum instead of selecting text. In a miniwindow it scrolls whatever the mouse wheel scrolls
+  there (a text window, a chat window); a drag that starts on a button scrolls without pressing it,
+  and a tap still clicks. Other drags (moving, resizing, scroll bars) work as before.
+- **The input bar's place in the cue file.** With `cue_file` set in `[sound]`, Murmur also writes
+  `{"input":[x,y,w,h]}`, where the input bar is on the screen, at the start and when it moves. A
+  phone page can then open the phone's keyboard on a tap there: a browser may open it only inside a
+  tap, and the bar is only pixels to it.
+
 ## 0.15.0 - 2026-12-21
 
 - **The mouse pointer can be hidden.** `mouse_pointer=off` in `murmur.ini` `[display]` hides it

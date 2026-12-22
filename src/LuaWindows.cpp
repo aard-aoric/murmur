@@ -733,8 +733,11 @@ int L_FlushLog(lua_State *L) { if (world(L)->log) world(L)->log->flush(); return
 
 QSoundEffect *soundBuffers[10] = {};
 
+} // namespace
+
 // murmur.ini [sound] cue_file: every sound played or stopped, one JSON line each, so another program
-// can play it elsewhere (the phone page in a browser). Emptied at the first sound after Murmur starts.
+// can play it elsewhere (the phone page in a browser). Emptied at the first cue after Murmur starts.
+// Not file-private: the main window writes where the input bar is (MainWindow::inputRectCue).
 void soundCue(World *w, const QJsonObject &cue)
 {
     static QFile *file = nullptr;
@@ -747,6 +750,8 @@ void soundCue(World *w, const QJsonObject &cue)
     file->write(QJsonDocument(cue).toJson(QJsonDocument::Compact) + '\n');
     file->flush();
 }
+
+namespace {
 
 // A buffer is in use from play() until its sound ends. isPlaying() alone is false while the file
 // still loads, so two sounds started together (a campaign kill: Soundpack + other plugins) took

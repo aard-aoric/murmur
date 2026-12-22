@@ -98,6 +98,7 @@ function OnPluginInstall()
   local restored = RestoreAccelerator("F9")
   Note("PROBE restore " .. restored .. " " .. tostring(not table.concat(AcceleratorList() or {}, ","):find("f9")))
   check(WindowAddHotspot("probe", "hs", 0, 0, 0, 0, "", "", "probe_down", "", "probe_up", "a tip", miniwin.cursor_hand, 0))
+  check(WindowScrollwheelHandler("probe", "hs", "probe_wheel"))
   check(WindowShow("probe", true))
 end
 
@@ -137,6 +138,7 @@ function probe_styles(name, line, wildcards, styles)
 end
 
 function probe_down(flags, id) Note("PROBE hotspot down " .. id) end
+function probe_wheel(flags, id) Note("PROBE wheel back=" .. tostring(bit.band(flags, miniwin.wheel_scroll_back) ~= 0)) end
 function probe_up(flags, id) Note("PROBE hotspot up " .. id .. " left=" .. tostring(bit.band(flags, miniwin.hotspot_got_lh_mouse) ~= 0)) end
 
 function probe_opt(name, line, wildcards) Note("PROBE opt [" .. tostring(wildcards[1]) .. "]") end

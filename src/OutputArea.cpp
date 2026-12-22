@@ -222,6 +222,17 @@ void OutputArea::setHotspotCursor(const Hotspot *h)
 // callback runs; otherwise leaving a hotspot cancels its mouse-over and entering one starts it.
 void OutputArea::mouseMoved(QPoint pos, Qt::KeyboardModifiers mods)
 {
+    if (m_touch.active) {   // touch_scroll: a finger on a scrollable spot
+        if (!m_touch.scrolling && (pos - m_touch.start).manhattanLength() < 8) return;
+        m_touch.scrolling = true;
+        m_touch.carry += pos.y() - m_touch.last.y();
+        m_touch.last = pos;
+        // a wheel step per 12 px; size 36 = 12 px for TextRect (it scrolls ceil(size / 3 / line height) lines),
+        // positive (finger down) = back to older lines, as a wheel turned up
+        for (; qAbs(m_touch.carry) >= 12; m_touch.carry -= m_touch.carry > 0 ? 12 : -12)
+            wheel(m_touch.start, m_touch.carry > 0 ? 36 : -36, m_touch.mods);
+        return;
+    }
     if (MiniWindow *down = m_world->window(m_downWindow)) {
         down->clientMouse = pos;
         const auto h = down->hotspots.find(down->mouseDownHotspot);
@@ -269,6 +280,18 @@ void OutputArea::mouseMoved(QPoint pos, Qt::KeyboardModifiers mods)
 
 void OutputArea::mousePressed(QPoint pos, Qt::MouseButton button, Qt::KeyboardModifiers mods, bool doubleClick)
 {
+    if (m_world->touchScroll && button == Qt::LeftButton) {
+        QString name, hs;
+        if (const MiniWindow *w = hit(pos, &name, &hs); w && !wheelSpot(w, pos).isEmpty()) {
+            m_touch = {true, false, doubleClick, pos, pos, 0, mods};   // a tap or a scroll: the move or the release decides
+            return;
+        }
+    }
+    pressNow(pos, button, mods, doubleClick);
+}
+
+void OutputArea::pressNow(QPoint pos, Qt::MouseButton button, Qt::KeyboardModifiers mods, bool doubleClick)
+{
     const long buttonFlag = button == Qt::RightButton ? kRight : button == Qt::MiddleButton ? kMiddle : kLeft;
     const long flags = buttonFlag | keyFlags(mods) | (doubleClick ? kDouble : 0);
     QString name, hs;
@@ -298,6 +321,20 @@ void OutputArea::mousePressed(QPoint pos, Qt::MouseButton button, Qt::KeyboardMo
 // MUSHclient's Mouse_Up_MiniWindow: mouse-up if released on the hotspot it went down on,
 // otherwise cancel-mouse-down; a drag handler gets its release callback either way.
 void OutputArea::mouseReleased(QPoint pos)
+{
+    if (m_touch.active) {
+        const TouchPress t = m_touch;
+        m_touch = {};
+        if (!t.scrolling) {   // a tap: the click it was
+            pressNow(t.start, Qt::LeftButton, t.mods, t.doubleClick);
+            releaseNow(t.start);
+        }
+        return;
+    }
+    releaseNow(pos);
+}
+
+void OutputArea::releaseNow(QPoint pos)
 {
     MiniWindow *down = m_world->window(m_downWindow);
     const QString downName = m_downWindow;
@@ -330,12 +367,17 @@ bool OutputArea::wheel(QPoint pos, int delta, Qt::KeyboardModifiers mods)
     QString name, hs;
     MiniWindow *w = hit(pos, &name, &hs);
     if (!w) return false;
-    for (const auto &[id, h] : w->hotspots)   // the hotspot under the mouse with a wheel handler
-        if (!h.scrollWheel.isEmpty() && h.rect.contains(pos - w->rect.topLeft())) {
-            call(w, h.scrollWheel, (delta < 0 ? kScrollBack : 0) | keyFlags(mods) | (long(qAbs(delta)) << 16), id);
-            return true;
-        }
+    const QString id = wheelSpot(w, pos);
+    if (!id.isEmpty())
+        call(w, w->hotspots.at(id).scrollWheel, (delta < 0 ? kScrollBack : 0) | keyFlags(mods) | (long(qAbs(delta)) << 16), id);
     return true;   // over a window: the text underneath does not scroll
+}
+
+QString OutputArea::wheelSpot(const MiniWindow *w, QPoint pos) const
+{
+    for (const auto &[id, h] : w->hotspots)
+        if (!h.scrollWheel.isEmpty() && h.rect.contains(pos - w->rect.topLeft())) return id;
+    return {};
 }
 
 void OutputArea::left()

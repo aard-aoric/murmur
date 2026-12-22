@@ -30,7 +30,10 @@ private:
     void mouseMoved(QPoint pos, Qt::KeyboardModifiers mods);
     void mousePressed(QPoint pos, Qt::MouseButton button, Qt::KeyboardModifiers mods, bool doubleClick);
     void mouseReleased(QPoint pos);
+    void pressNow(QPoint pos, Qt::MouseButton button, Qt::KeyboardModifiers mods, bool doubleClick);
+    void releaseNow(QPoint pos);
     bool wheel(QPoint pos, int delta, Qt::KeyboardModifiers mods);
+    QString wheelSpot(const MiniWindow *w, QPoint pos) const;   // the hotspot under pos with a wheel handler
     void left();                                  // the mouse left all miniwindows
     MiniWindow *hit(QPoint pos, QString *windowName, QString *hotspotId) const;
     void call(MiniWindow *w, const QString &function, long flags, const QString &hotspotId);
@@ -41,6 +44,10 @@ private:
     QWidget *m_overlay;
     QString m_previousWindow;   // the window the mouse was last over (or pressed in)
     QString m_downWindow;       // the window a button went down in
+    // touch_scroll: a left press on a spot that takes the wheel waits; moved > 8 px it scrolls (the press is
+    // never sent), released before that it is sent as a click
+    struct TouchPress { bool active = false, scrolling = false, doubleClick = false; QPoint start, last; int carry = 0;
+                        Qt::KeyboardModifiers mods; } m_touch;
     QImage m_background;        // SetBackgroundImage, drawn under everything
     int m_backgroundMode = 0;
 };
