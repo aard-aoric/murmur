@@ -170,6 +170,11 @@ grep -s mouse_pointer "$T/window.ini" > "$T/pointer9.txt"
 SAVED_PORT= INI_EXTRA="[display]
 mouse_pointer=off" session 10 --menu "View>Mouse Pointer"
 grep -s mouse_pointer "$T/window.ini" > "$T/pointer10.txt"
+# touch_scroll on the output: a 60 px finger drag scrolls a few lines, not 60 (the scroll bar counts lines, the finger pixels)
+INI_EXTRA="[display]
+touch_scroll=on" session 11 --exec '\\\for i = 1, 300 do Note("line " .. i) end' \
+  --exec '\\\DoAfterSpecial(0.3, "before = GetInfo(296)", 12); DoAfterSpecial(3, [[Note("SCROLLED " .. (before - GetInfo(296)) / GetInfo(212))]], 12)' \
+  --drag 500,300,500,360,600
 # the plugin test (--check; the Plugins window's Test button): New...'s template, and a broken plugin
 sed -e 's/@NAME@/HelloX/g' -e 's/@COMMAND@/hx/g' -e 's/@ID@/dddddddddddddddddddddddd/' \
     -e 's/@PURPOSE@/Says hello/g' -e 's/@DATE@/2026-12-18 12:00:00/' src/templates/plugin.xml > "$T/HelloX.xml"
@@ -266,6 +271,8 @@ check "world file keypad keys are accelerators, Restore gives them back" 'grep "
 check "miniwindow: click -> down, up"      'has "PROBE hotspot down hs" && has "PROBE hotspot up hs left=true"'
 check "cue file: the input bar's place on the screen (the phone opens its keyboard on a tap there)" \
   'grep -qE "^\{\"input\":\[[0-9]+,[0-9]+,[1-9][0-9]*,[1-9][0-9]*\]\}$" "$T/cues1.txt"'
+check "touch_scroll on the output: a slow 60 px drag scrolls a few lines (was 60: one per pixel)" \
+  'n=$(grep -a "^SCROLLED " "$T/client11.out" | cut -d" " -f2); [ -n "$n" ] && [ "${n%.*}" -ge 1 ] && [ "${n%.*}" -le 10 ]'
 check "touch_scroll: a tap on a wheel spot still clicks (also after a 15 px slide), a drag scrolls without a press, a near miss hits" \
   '[ "$(grep -c "PROBE hotspot down hs" "$T/client8.out")" = 2 ] && grep -qF "PROBE hotspot up hs left=true" "$T/client8.out" && grep -qF "PROBE wheel back=false" "$T/client8.out" && grep -qF "PROBE wheel back=true" "$T/client8.out" && [ "$(grep -c "PROBE hotspot down btn" "$T/client8.out")" = 1 ] && grep -qF "PROBE hotspot up btn" "$T/client8.out"'
 if [ -n "$TWX" ]; then

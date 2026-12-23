@@ -32,6 +32,9 @@
 #include <QMenuBar>
 #include <QScrollBar>
 #include <QScroller>
+#include <QScrollEvent>
+#include <QScrollerProperties>
+#include <QPlainTextEdit>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QProxyStyle>
@@ -244,6 +247,34 @@ public:
     bool eventFilter(QObject *, QEvent *e) override { return e->type() == QEvent::ToolTip; }
 };
 
+// touch_scroll on the output: QScroller moves the scroll bar by the finger's pixels, but QPlainTextEdit's scroll bar
+// counts lines (a 60 px drag scrolled 65 lines). This gives QScroller pixels and turns them back into lines, so the
+// text follows the finger.
+class LineScroll : public QObject {
+public:
+    explicit LineScroll(QPlainTextEdit *edit) : QObject(edit), m_edit(edit) {}
+    bool eventFilter(QObject *, QEvent *e) override
+    {
+        const qreal line = qMax(1, m_edit->fontMetrics().lineSpacing());
+        QScrollBar *bar = m_edit->verticalScrollBar();
+        if (e->type() == QEvent::ScrollPrepare) {
+            auto *prepare = static_cast<QScrollPrepareEvent *>(e);
+            prepare->setViewportSize(m_edit->viewport()->size());
+            prepare->setContentPosRange(QRectF(0, 0, 0, bar->maximum() * line));
+            prepare->setContentPos(QPointF(0, bar->value() * line));
+            prepare->accept();
+            return true;
+        }
+        if (e->type() == QEvent::Scroll) {
+            bar->setValue(qRound(static_cast<QScrollEvent *>(e)->contentPos().y() / line));
+            return true;
+        }
+        return false;
+    }
+private:
+    QPlainTextEdit *m_edit;
+};
+
 // For a phone (Murmur over VNC, a touch screen), murmur.ini [display]:
 //   scrollbar_width=N   the output's scroll bar N pixels wide, easier to grab with a finger
 //   tooltips=off        no hover text: a tap on a touch screen is a hover too, and the tip covers the small screen
@@ -260,7 +291,17 @@ void MainWindow::phoneSettings()
     const QSettings picked(m_world->appDir + "window.ini", QSettings::IniFormat);
     showPointer(picked.value("display/mouse_pointer", ini.value("display/mouse_pointer")).toString() != "off");
     m_world->touchScroll = ini.value("display/touch_scroll").toString() == "on";   // miniwindows: OutputArea
-    if (m_world->touchScroll) QScroller::grabGesture(m_output->viewport(), QScroller::LeftMouseButtonGesture);
+    if (m_world->touchScroll) {
+        QScroller::grabGesture(m_output->viewport(), QScroller::LeftMouseButtonGesture);
+        m_output->viewport()->installEventFilter(new LineScroll(m_output));
+        // reading, not flinging: a short glide after a flick, flicks in a row do not add up, no bounce at the ends
+        QScrollerProperties calm = QScroller::scroller(m_output->viewport())->scrollerProperties();
+        calm.setScrollMetric(QScrollerProperties::DecelerationFactor, 0.5);
+        calm.setScrollMetric(QScrollerProperties::MaximumVelocity, 0.2);
+        calm.setScrollMetric(QScrollerProperties::AcceleratingFlickMaximumTime, 0);
+        calm.setScrollMetric(QScrollerProperties::VerticalOvershootPolicy, QVariant::fromValue(QScrollerProperties::OvershootAlwaysOff));
+        QScroller::scroller(m_output->viewport())->setScrollerProperties(calm);
+    }
     const int barWidth = ini.value("display/scrollbar_width").toInt();
     if (barWidth > 0) {
         auto *style = new WideBarStyle(qBound(8, barWidth, 60));

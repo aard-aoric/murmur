@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 # Murmur's version: here only (CHANGELOG.md headings and the git tags vX.Y.Z follow it)
-project(Murmur VERSION 0.17.4 LANGUAGES C CXX)
+project(Murmur VERSION 0.17.5 LANGUAGES C CXX)
 
 # LuaJIT's own makefile: macOS needs a deployment target, Linux position-independent code (the
 # executable is PIE there)

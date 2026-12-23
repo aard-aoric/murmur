@@ -3,6 +3,13 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.17.5 - 2026-12-23
+
+- `touch_scroll=on`: a one-finger drag on the output moves the text with the finger. It scrolled one
+  line per pixel the finger moved (a 60 px drag went 65 lines back), which made it easy to overshoot
+  the line you wanted. A flick now glides only a little, flicks in a row no longer add up their
+  speed, and the text no longer bounces at the ends.
+
 ## 0.17.4 - 2026-12-23
 
 - `touch_scroll=on`: a tap that just misses a miniwindow button (in the gap between keypad buttons,
