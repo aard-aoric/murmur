@@ -100,6 +100,11 @@ function OnPluginInstall()
   check(WindowAddHotspot("probe", "hs", 0, 0, 0, 0, "", "", "probe_down", "", "probe_up", "a tip", miniwin.cursor_hand, 0))
   check(WindowScrollwheelHandler("probe", "hs", "probe_wheel"))
   check(WindowShow("probe", true))
+  -- touch_scroll: a text window's shape, a whole-area spot (first in name order) holding a small button at 10,10-20,20
+  check(WindowCreate("probe2", 200, 100, 60, 30, 0, miniwin.create_absolute_location, ColourNameToRGB("blue")))
+  check(WindowAddHotspot("probe2", "a_area", 0, 0, 0, 0, "", "", "", "", "", "", 0, 0))
+  check(WindowAddHotspot("probe2", "btn", 10, 10, 20, 20, "", "", "probe_down", "", "probe_up", "", 0, 0))
+  check(WindowShow("probe2", true))
 end
 
 -- each shown line once, with its colour runs (splitscreen copies them like this)

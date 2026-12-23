@@ -8,6 +8,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QToolTip>
+#include <algorithm>
 #include <list>
 
 using LuaUtil::fromBgr;
@@ -197,10 +198,33 @@ MiniWindow *OutputArea::hit(QPoint pos, QString *windowName, QString *hotspotId)
         const QPoint rel = pos - w->rect.topLeft();
         for (const auto &[id, h] : w->hotspots)   // first hotspot in name order, as MUSHclient
             if (h.rect.contains(rel)) { *hotspotId = id; break; }
+        if (m_world->touchScroll) *hotspotId = nearSpot(w, rel, *hotspotId);
         return w;
     }
     windowName->clear();
     return nullptr;
+}
+
+// touch_scroll: a fingertip is wider than a pointer. A tap on no hotspot, or on one that holds smaller ones (a text
+// window's whole-area spot under its links), goes to the nearest clickable hotspot within kTapReach px; inside a
+// holder only its own spots count, so a tap on the text never reaches the title bar's close button.
+QString OutputArea::nearSpot(const MiniWindow *w, QPoint rel, const QString &hs) const
+{
+    const auto under = w->hotspots.find(hs);
+    const QRect *holder = under == w->hotspots.end() ? nullptr : &under->second.rect;
+    if (holder && std::none_of(w->hotspots.begin(), w->hotspots.end(),
+                               [&](const auto &kv) { return kv.first != hs && holder->contains(kv.second.rect); }))
+        return hs;   // a plain spot: it was hit
+    QString best = hs;
+    int bestDistance = kTapReach * kTapReach + 1;
+    for (const auto &[id, h] : w->hotspots) {
+        if (id == hs || (h.mouseDown.isEmpty() && h.mouseUp.isEmpty())) continue;
+        if (holder && !holder->contains(h.rect)) continue;
+        const int dx = std::max({h.rect.left() - rel.x(), 0, rel.x() - h.rect.right()});
+        const int dy = std::max({h.rect.top() - rel.y(), 0, rel.y() - h.rect.bottom()});
+        if (dx * dx + dy * dy < bestDistance) { bestDistance = dx * dx + dy * dy; best = id; }
+    }
+    return best;
 }
 
 void OutputArea::call(MiniWindow *w, const QString &function, long flags, const QString &hotspotId)

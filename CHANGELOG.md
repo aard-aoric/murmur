@@ -3,6 +3,12 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.17.4 - 2026-12-23
+
+- `touch_scroll=on`: a tap that just misses a miniwindow button (in the gap between keypad buttons,
+  beside a room on a map) goes to the nearest button within 12 px, as phone browsers do with links.
+  Inside a text window only its own links count, so a tap on the text never reaches the title bar.
+
 ## 0.17.3 - 2026-12-23
 
 - `touch_scroll=on`: a tap on a miniwindow button that also scrolls (a text window, the keypad, a

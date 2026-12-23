@@ -36,6 +36,7 @@ private:
     QString wheelSpot(const MiniWindow *w, QPoint pos) const;   // the hotspot under pos with a wheel handler
     void left();                                  // the mouse left all miniwindows
     MiniWindow *hit(QPoint pos, QString *windowName, QString *hotspotId) const;
+    QString nearSpot(const MiniWindow *w, QPoint rel, const QString &hs) const;   // touch_scroll: a near miss hits
     void call(MiniWindow *w, const QString &function, long flags, const QString &hotspotId);
     void setHotspotCursor(const Hotspot *h);
 
@@ -47,6 +48,7 @@ private:
     // touch_scroll: a left press on a spot that takes the wheel waits; moved kTapSlop px it scrolls (the press is
     // never sent), released before that it is sent as a click
     static constexpr int kTapSlop = 20;   // a finger rolls a few px in a tap (noVNC sends a move of 10 px or more as a drag)
+    static constexpr int kTapReach = 12;  // a tap this close to a hotspot (in a gap between buttons) still hits it
     struct TouchPress { bool active = false, scrolling = false, doubleClick = false; QPoint start, last; int carry = 0;
                         Qt::KeyboardModifiers mods; } m_touch;
     QImage m_background;        // SetBackgroundImage, drawn under everything
