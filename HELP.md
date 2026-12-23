@@ -26,7 +26,7 @@ which wins over the world file.
 | Input bar above the output (touch screens: a screen keyboard covers the bottom) | | `[display]` `input_position=top` |
 | Wider scroll bar, easier to grab with a finger | | `[display]` `scrollbar_width=28` |
 | No hover text (touch screens: a tap is a hover too, and the tip covers a small screen) | | `[display]` `tooltips=off` |
-| No mouse pointer (touch screens: it stays where the last tap was, on the text) | | `[display]` `mouse_pointer=off` |
+| No mouse pointer (touch screens: it stays where the last tap was, on the text) | **View > Mouse Pointer** (saved; wins over `murmur.ini`) | `[display]` `mouse_pointer=off` |
 | One-finger scrolling (touch screens): a drag scrolls the output, and in a miniwindow whatever the mouse wheel scrolls; taps still click, moving and resizing still drag | | `[display]` `touch_scroll=on` |
 | Sound cues for another program (a phone page that plays the sounds in a browser): each `PlaySound` and `StopSound` as a JSON line, and the input bar's place on the screen (`{"input":[x,y,w,h]}`, so a phone page can open the keyboard on a tap there); Murmur empties the file when it starts | | `[sound]` `cue_file=sound-cues.txt` |
 | Editor for the Plugins window's **Edit** and **New...** | | `[editor]` `command=code` (or `command=open -a BBEdit`) |

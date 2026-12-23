@@ -150,6 +150,8 @@ MainWindow::MainWindow(World *world) : m_world(world)
     QMenu *view = menuBar()->addMenu("View");   // MUSHclient's Display menu
     view->addActions({m_font, m_bigger, m_smaller});
     view->addSeparator();
+    view->addAction(m_pointer);
+    view->addSeparator();
     view->addAction(m_clearOutput);
     menuBar()->addMenu("Plugins")->addActions({m_pluginsAct, m_saveStateAct});
     QMenu *configure = menuBar()->addMenu("Configure");   // as MUSHclient's Configure menu
@@ -246,6 +248,7 @@ public:
 //   scrollbar_width=N   the output's scroll bar N pixels wide, easier to grab with a finger
 //   tooltips=off        no hover text: a tap on a touch screen is a hover too, and the tip covers the small screen
 //   mouse_pointer=off   no mouse pointer: a finger needs none, and it sits on the text where the last tap was
+//                       (View > Mouse Pointer turns it back on, for a mouse: saved in window.ini, which wins)
 //   touch_scroll=on     a one-finger drag scrolls (VNC sends a finger as the left mouse button): the output, and in a
 //                       miniwindow whatever the mouse wheel scrolls there; other drags (move, resize, scroll bar) stay
 //   (input_position=top is read where the window is laid out)
@@ -254,7 +257,8 @@ void MainWindow::phoneSettings()
     const QSettings ini(m_world->appDir + "murmur.ini", QSettings::IniFormat);
     m_world->tooltips = ini.value("display/tooltips").toString() != "off";
     if (!m_world->tooltips) qApp->installEventFilter(new NoTooltips(qApp));   // the widgets' own tips (dialogs)
-    if (ini.value("display/mouse_pointer").toString() == "off") QApplication::setOverrideCursor(Qt::BlankCursor);   // beats every widget's
+    const QSettings picked(m_world->appDir + "window.ini", QSettings::IniFormat);
+    showPointer(picked.value("display/mouse_pointer", ini.value("display/mouse_pointer")).toString() != "off");
     m_world->touchScroll = ini.value("display/touch_scroll").toString() == "on";   // miniwindows: OutputArea
     if (m_world->touchScroll) QScroller::grabGesture(m_output->viewport(), QScroller::LeftMouseButtonGesture);
     const int barWidth = ini.value("display/scrollbar_width").toInt();
@@ -306,6 +310,14 @@ void MainWindow::makeActions()
     m_find = act("Find...", QKeySequence::Find, [this] { find(false); });
     m_findNext = act("Find Next", QKeySequence::FindNext, [this] { find(true); });
     m_clearOutput = act("Clear Output Buffer...", keyFromName("Shift+Ctrl+C"), [this] { clearOutput(); });   // as MUSHclient
+    // the phone hides it (murmur.ini mouse_pointer=off); the same screen in a browser on a computer wants it back
+    m_pointer = act("Mouse Pointer", QKeySequence(), [this](bool on) {
+        QSettings picked(m_world->appDir + "window.ini", QSettings::IniFormat);
+        picked.setValue("display/mouse_pointer", on ? "on" : "off");
+        picked.sync();
+        showPointer(on);
+    });
+    m_pointer->setCheckable(true);
     m_font = act("Font...", QKeySequence(), [this] {
         const QFont now = m_output->font();
         bool ok = false;
@@ -384,6 +396,14 @@ void MainWindow::find(bool again)
     if (hit.isNull()) { m_world->warn("Not found: " + m_findText); return; }
     m_output->setTextCursor(hit);
     m_output->ensureCursorVisible();
+}
+
+// Shown or hidden everywhere: an override cursor beats every widget's own (and the hotspots')
+void MainWindow::showPointer(bool on)
+{
+    m_pointer->setChecked(on);
+    if (!on && !QApplication::overrideCursor()) QApplication::setOverrideCursor(Qt::BlankCursor);
+    else if (on && QApplication::overrideCursor()) QApplication::restoreOverrideCursor();
 }
 
 void MainWindow::setOutputFont(const QString &family, int points)

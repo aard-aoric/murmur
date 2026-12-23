@@ -76,6 +76,7 @@ private:
     void showOutputMenu(const QPoint &globalPos);
     void find(bool again);
     void setOutputFont(const QString &family, int points);   // applies it and remembers it (window.ini)
+    void showPointer(bool on);                   // View > Mouse Pointer (murmur.ini/window.ini mouse_pointer)
     void editConnection();                       // Connection Settings: host and port, kept in window.ini
     void phoneSettings();                        // murmur.ini [display] scrollbar_width
     void inputRectCue();                         // [sound] cue_file: where the input bar is (the phone opens its keyboard on a tap there)
@@ -88,7 +89,7 @@ public:
     ConfigDialog *configDialog();         // made on first use (the Configure menu, DoCommand, tests)
 private:
     bool m_paused = false;
-    QAction *m_copy, *m_copyHtml, *m_selectAll, *m_find, *m_findNext, *m_font, *m_clearOutput, *m_bigger, *m_smaller, *m_pluginsAct, *m_saveStateAct;
+    QAction *m_copy, *m_copyHtml, *m_selectAll, *m_find, *m_findNext, *m_font, *m_clearOutput, *m_bigger, *m_smaller, *m_pluginsAct, *m_saveStateAct, *m_pointer;
     QString m_findText;
     struct Accel { QShortcut *shortcut; QString send; int sendTo; QString pluginId; };
     bool macroGoesAhead(const QString &id, const QString &send, int sendTo);   // quit and replace-typing questions

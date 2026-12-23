@@ -3,6 +3,12 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.17.0 - 2026-12-23
+
+- **View > Mouse Pointer** shows or hides the mouse pointer, and Murmur remembers it (`window.ini`,
+  which wins over `mouse_pointer=off` in `murmur.ini`). The phone setup hides it; opening the same
+  screen in a browser on a computer, turn it back on to move around with the mouse.
+
 ## 0.16.0 - 2026-12-22
 
 - **One-finger scrolling.** `touch_scroll=on` in `murmur.ini` `[display]` makes a one-finger drag

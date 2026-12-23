@@ -159,6 +159,15 @@ session 7
 # scrolls it (wheel calls, finger down = back to older lines) and never presses it
 INI_EXTRA="[display]
 touch_scroll=on" session 8 --click 110,110 --drag 110,104,110,124 --drag 110,126,110,106
+# View > Mouse Pointer: murmur.ini hides it (phone), the menu shows it again and saves that in window.ini, which
+# then wins over murmur.ini at the next start (the menu there starts checked, so it hides it again)
+INI_EXTRA="[display]
+mouse_pointer=off" session 9 --menu "View>Mouse Pointer"
+grep -s mouse_pointer "$T/window.ini" > "$T/pointer9.txt"
+# (SAVED_PORT= : "SAVED_PORT=1 session 5" left it set, and it rewrites window.ini at every start)
+SAVED_PORT= INI_EXTRA="[display]
+mouse_pointer=off" session 10 --menu "View>Mouse Pointer"
+grep -s mouse_pointer "$T/window.ini" > "$T/pointer10.txt"
 # the plugin test (--check; the Plugins window's Test button): New...'s template, and a broken plugin
 sed -e 's/@NAME@/HelloX/g' -e 's/@COMMAND@/hx/g' -e 's/@ID@/dddddddddddddddddddddddd/' \
     -e 's/@PURPOSE@/Says hello/g' -e 's/@DATE@/2026-12-18 12:00:00/' src/templates/plugin.xml > "$T/HelloX.xml"
@@ -308,5 +317,6 @@ check "plugin test: a run-time error fails it" 'grep -qF "attempt to index local
 check "plugin test: a call defined nowhere is named, a local one is not" 'grep -q "defined nowhere.*: Notee$" "$T/check2.out"'
 check "plugin test: another plugin it loads is refused and named" 'grep -q "not loaded in a test.*: aard_GMCP_handler.xml$" "$T/check2.out"'
 check "plugin test: a faked function is named" 'grep -q "accepts but ignores.*SetCommandWindowWidth" "$T/check2.out"'
+check "View > Mouse Pointer: shows it when murmur.ini hides it, saved; window.ini wins next time" 'grep -qxF "MENU View>Mouse Pointer checked=1 hidden=0" "$T/client9.out" && grep -qx "mouse_pointer=on" "$T/pointer9.txt" && grep -qxF "MENU View>Mouse Pointer checked=0 hidden=1" "$T/client10.out" && grep -qx "mouse_pointer=off" "$T/pointer10.txt"'
 check "no Lua errors"                      '! grep -qi "error" "$T/client1.out" "$T/client2.out"'
 exit $fail

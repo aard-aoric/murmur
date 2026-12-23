@@ -13,6 +13,8 @@
 #include <cstdio>
 #include <cstring>
 #include <QContextMenuEvent>
+#include <QMenu>
+#include <QMenuBar>
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QTableWidget>
@@ -195,6 +197,24 @@ int main(int argc, char *argv[])
             }
         });
         clickDelay += 500;
+    }
+
+    // --menu "View>Mouse Pointer" (tests): that menu item, 1.5 s after start; prints MENU, the item, whether it is
+    // now checked and whether the mouse pointer is hidden
+    for (int i = 0; i + 1 < args.size(); ++i) {
+        if (args[i] != "--menu") continue;
+        const QString path = args[i + 1];
+        QTimer::singleShot(1500, &window, [&window, path] {
+            for (QAction *menu : window.menuBar()->actions())
+                if (menu->menu() && menu->text().remove('&') == path.section('>', 0, 0))
+                    for (QAction *a : menu->menu()->actions())
+                        if (a->text().remove('&') == path.section('>', 1)) {
+                            a->trigger();
+                            std::printf("MENU %s checked=%d hidden=%d\n", qPrintable(path), a->isChecked(),
+                                        QApplication::overrideCursor() != nullptr);
+                            std::fflush(stdout);
+                        }
+        });
     }
 
     // --config Tab:text (tests): the Configuration window's test on that tab (Aliases, Triggers; Timers has none),
