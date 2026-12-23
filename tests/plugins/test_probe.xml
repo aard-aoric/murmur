@@ -105,6 +105,11 @@ function OnPluginInstall()
   check(WindowAddHotspot("probe2", "a_area", 0, 0, 0, 0, "", "", "", "", "", "", 0, 0))
   check(WindowAddHotspot("probe2", "btn", 10, 10, 20, 20, "", "", "probe_down", "", "probe_up", "", 0, 0))
   check(WindowShow("probe2", true))
+  -- S&D's buttons: a pressed copy "sd2" over "sd", the same size; a tap on the button is still "sd"
+  check(WindowCreate("probe3", 300, 100, 20, 20, 0, miniwin.create_absolute_location, ColourNameToRGB("blue")))
+  check(WindowAddHotspot("probe3", "sd", 0, 0, 20, 20, "", "", "probe_down", "", "probe_up", "", 0, 0))
+  check(WindowAddHotspot("probe3", "sd2", 0, 0, 20, 20, "", "", "probe_down", "", "probe_up", "", 0, 0))
+  check(WindowShow("probe3", true))
 end
 
 -- each shown line once, with its colour runs (splitscreen copies them like this)

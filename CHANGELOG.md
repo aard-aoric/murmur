@@ -3,6 +3,13 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.17.6 - 2026-12-23
+
+- Fix for 0.17.4 (`touch_scroll=on`): a tap on a button that a plugin covers with a same-size copy
+  (Search and Destroy draws its pressed look that way) went to the copy, and S&D raised "attempt to
+  index local 'b' (a nil value)" in `mousedown_b1` / `mouseup_b1`. A same-size spot no longer counts
+  as one inside the button.
+
 ## 0.17.5 - 2026-12-23
 
 - `touch_scroll=on`: a one-finger drag on the output moves the text with the finger. It scrolled one

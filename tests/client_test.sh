@@ -157,10 +157,11 @@ STOP_SIGNAL=1 session 6
 session 7
 # touch_scroll=on (phone): a tap on a miniwindow spot that takes the wheel still clicks, also when the finger slid
 # 15 px (it was lost at 8 px); a one-finger drag there scrolls it (wheel calls, finger down = back to older lines)
-# and never presses it; a tap 8 px beside a small button inside a bigger spot still hits it, 30 px away it does not
+# and never presses it; a tap 8 px beside a small button inside a bigger spot still hits it, 30 px away it does not;
+# a same-size copy over a button (S&D's pressed look) does not take the tap from it
 INI_EXTRA="[display]
 touch_scroll=on" session 8 --click 110,110 --drag 110,104,110,119 --drag 110,104,110,124 --drag 110,126,110,106 \
-  --click 228,115 --click 250,125
+  --click 228,115 --click 250,125 --click 310,110
 # View > Mouse Pointer: murmur.ini hides it (phone), the menu shows it again and saves that in window.ini, which
 # then wins over murmur.ini at the next start (the menu there starts checked, so it hides it again)
 INI_EXTRA="[display]
@@ -273,8 +274,8 @@ check "cue file: the input bar's place on the screen (the phone opens its keyboa
   'grep -qE "^\{\"input\":\[[0-9]+,[0-9]+,[1-9][0-9]*,[1-9][0-9]*\]\}$" "$T/cues1.txt"'
 check "touch_scroll on the output: a slow 60 px drag scrolls a few lines (was 60: one per pixel)" \
   'n=$(grep -a "^SCROLLED " "$T/client11.out" | cut -d" " -f2); [ -n "$n" ] && [ "${n%.*}" -ge 1 ] && [ "${n%.*}" -le 10 ]'
-check "touch_scroll: a tap on a wheel spot still clicks (also after a 15 px slide), a drag scrolls without a press, a near miss hits" \
-  '[ "$(grep -c "PROBE hotspot down hs" "$T/client8.out")" = 2 ] && grep -qF "PROBE hotspot up hs left=true" "$T/client8.out" && grep -qF "PROBE wheel back=false" "$T/client8.out" && grep -qF "PROBE wheel back=true" "$T/client8.out" && [ "$(grep -c "PROBE hotspot down btn" "$T/client8.out")" = 1 ] && grep -qF "PROBE hotspot up btn" "$T/client8.out"'
+check "touch_scroll: a tap on a wheel spot still clicks (also after a 15 px slide), a drag scrolls without a press, a near miss hits, a same-size copy does not take the tap" \
+  '[ "$(grep -c "PROBE hotspot down hs" "$T/client8.out")" = 2 ] && grep -qF "PROBE hotspot up hs left=true" "$T/client8.out" && grep -qF "PROBE wheel back=false" "$T/client8.out" && grep -qF "PROBE wheel back=true" "$T/client8.out" && [ "$(grep -c "PROBE hotspot down btn" "$T/client8.out")" = 1 ] && grep -qF "PROBE hotspot up btn" "$T/client8.out" && grep -qF "PROBE hotspot down sd" "$T/client8.out" && ! grep -qF "PROBE hotspot down sd2" "$T/client8.out"'
 if [ -n "$TWX" ]; then
   check "TextWindowX window via PPI"         'has "TWX true true"'
   check "TextWindowX title-bar drag moves it" 'grep -qE "DRAGGED 2[6-9][0-9] 1[89][0-9]" "$T/client1.out"'
