@@ -3,6 +3,12 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.17.3 - 2026-12-23
+
+- `touch_scroll=on`: a tap on a miniwindow button that also scrolls (a text window, the keypad, a
+  map) no longer gets lost when the finger slides a little. It took a slide of 8 px as a scroll;
+  now a slide shorter than 20 px is still a tap.
+
 ## 0.17.2 - 2026-12-23
 
 - Murmur's own messages show in the status bar again too, as before 0.17.1, as well as in the

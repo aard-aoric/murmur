@@ -44,8 +44,9 @@ private:
     QWidget *m_overlay;
     QString m_previousWindow;   // the window the mouse was last over (or pressed in)
     QString m_downWindow;       // the window a button went down in
-    // touch_scroll: a left press on a spot that takes the wheel waits; moved > 8 px it scrolls (the press is
+    // touch_scroll: a left press on a spot that takes the wheel waits; moved kTapSlop px it scrolls (the press is
     // never sent), released before that it is sent as a click
+    static constexpr int kTapSlop = 20;   // a finger rolls a few px in a tap (noVNC sends a move of 10 px or more as a drag)
     struct TouchPress { bool active = false, scrolling = false, doubleClick = false; QPoint start, last; int carry = 0;
                         Qt::KeyboardModifiers mods; } m_touch;
     QImage m_background;        // SetBackgroundImage, drawn under everything

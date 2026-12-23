@@ -223,7 +223,7 @@ void OutputArea::setHotspotCursor(const Hotspot *h)
 void OutputArea::mouseMoved(QPoint pos, Qt::KeyboardModifiers mods)
 {
     if (m_touch.active) {   // touch_scroll: a finger on a scrollable spot
-        if (!m_touch.scrolling && (pos - m_touch.start).manhattanLength() < 8) return;
+        if (!m_touch.scrolling && (pos - m_touch.start).manhattanLength() < kTapSlop) return;
         m_touch.scrolling = true;
         m_touch.carry += pos.y() - m_touch.last.y();
         m_touch.last = pos;
