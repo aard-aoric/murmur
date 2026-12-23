@@ -339,7 +339,7 @@ void MainWindow::makeActions()
     // as MUSHclient's save: every plugin's state now (quitting does it too; a killed client does not)
     m_saveStateAct = act("Save Plugin State", QKeySequence(), [this] {
         m_world->saveAllState();
-        m_world->say("Plugin state saved.");   // in the output: the phone shows no status bar
+        say("Plugin state saved.");
     });
 }
 
@@ -398,6 +398,14 @@ void MainWindow::find(bool again)
     m_output->ensureCursorVisible();
 }
 
+// Murmur's own message: in the output ([murmur], cyan: the phone screen shows no status bar) and, as before 0.17.1, in
+// the status bar for a few seconds
+void MainWindow::say(const QString &text)
+{
+    m_world->say(text);
+    statusBar()->showMessage(text, 3000);
+}
+
 // Shown or hidden everywhere: an override cursor beats every widget's own (and the hotspots')
 void MainWindow::showPointer(bool on)
 {
@@ -414,7 +422,7 @@ void MainWindow::setOutputFont(const QString &family, int points)
     picked.setValue("display/output_font_size", points);
     picked.sync();
     m_output->setFont(clientFont(m_world, "output"));   // also tells plugins (GetAlphaOption("output_font_name"))
-    m_world->say(QString("Output font: %1 %2").arg(m_output->font().family()).arg(points));
+    say(QString("Output font: %1 %2").arg(m_output->font().family()).arg(points));
 }
 
 // Host and port, saved in window.ini [world] (wins over murmur.ini and the world file); connects at once
@@ -444,7 +452,7 @@ void MainWindow::editConnection()
     picked.setValue("world/port", m_world->port);
     picked.sync();
     if (!m_world->connectToMud())
-        m_world->say(QString("Saved %1:%2. Disconnect and Connect to use it.").arg(m_world->host).arg(m_world->port));
+        say(QString("Saved %1:%2. Disconnect and Connect to use it.").arg(m_world->host).arg(m_world->port));
 }
 
 // Text goes at the very end; the view follows it unless the user scrolled up.

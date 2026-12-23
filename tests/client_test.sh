@@ -317,7 +317,7 @@ check "plugin test: a run-time error fails it" 'grep -qF "attempt to index local
 check "plugin test: a call defined nowhere is named, a local one is not" 'grep -q "defined nowhere.*: Notee$" "$T/check2.out"'
 check "plugin test: another plugin it loads is refused and named" 'grep -q "not loaded in a test.*: aard_GMCP_handler.xml$" "$T/check2.out"'
 check "plugin test: a faked function is named" 'grep -q "accepts but ignores.*SetCommandWindowWidth" "$T/check2.out"'
-check "View > Mouse Pointer: shows it when murmur.ini hides it, saved; window.ini wins next time" 'grep -qxF "MENU View>Mouse Pointer checked=1 hidden=0" "$T/client9.out" && grep -qx "mouse_pointer=on" "$T/pointer9.txt" && grep -qxF "MENU View>Mouse Pointer checked=0 hidden=1" "$T/client10.out" && grep -qx "mouse_pointer=off" "$T/pointer10.txt"'
-check "Plugins > Save Plugin State: says so in the output (the phone shows no status bar)" 'grep -qxF "[murmur] Plugin state saved." "$T/client9.out"'
+check "View > Mouse Pointer: shows it when murmur.ini hides it, saved; window.ini wins next time" 'grep -qxF "MENU View>Mouse Pointer checked=1 hidden=0 status=" "$T/client9.out" && grep -qx "mouse_pointer=on" "$T/pointer9.txt" && grep -qxF "MENU View>Mouse Pointer checked=0 hidden=1 status=" "$T/client10.out" && grep -qx "mouse_pointer=off" "$T/pointer10.txt"'
+check "Plugins > Save Plugin State: says so in the output (the phone shows no status bar) and in the status bar" 'grep -qxF "[murmur] Plugin state saved." "$T/client9.out" && grep -qxF "MENU Plugins>Save Plugin State checked=0 hidden=0 status=Plugin state saved." "$T/client9.out"'
 check "no Lua errors"                      '! grep -qi "error" "$T/client1.out" "$T/client2.out"'
 exit $fail

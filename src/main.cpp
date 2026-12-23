@@ -19,6 +19,7 @@
 #include <QPushButton>
 #include <QTableWidget>
 #include <QScreen>
+#include <QStatusBar>
 #include <QDir>
 #include <QFileInfo>
 #include <QSettings>
@@ -200,7 +201,7 @@ int main(int argc, char *argv[])
     }
 
     // --menu "View>Mouse Pointer" (tests): that menu item, 1.5 s after start; prints MENU, the item, whether it is
-    // now checked and whether the mouse pointer is hidden
+    // now checked, whether the mouse pointer is hidden and the status bar's message
     for (int i = 0; i + 1 < args.size(); ++i) {
         if (args[i] != "--menu") continue;
         const QString path = args[i + 1];
@@ -210,8 +211,8 @@ int main(int argc, char *argv[])
                     for (QAction *a : menu->menu()->actions())
                         if (a->text().remove('&') == path.section('>', 1)) {
                             a->trigger();
-                            std::printf("MENU %s checked=%d hidden=%d\n", qPrintable(path), a->isChecked(),
-                                        QApplication::overrideCursor() != nullptr);
+                            std::printf("MENU %s checked=%d hidden=%d status=%s\n", qPrintable(path), a->isChecked(),
+                                        QApplication::overrideCursor() != nullptr, qPrintable(window.statusBar()->currentMessage()));
                             std::fflush(stdout);
                         }
         });

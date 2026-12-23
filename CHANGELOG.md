@@ -3,6 +3,11 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.17.2 - 2026-12-23
+
+- Murmur's own messages show in the status bar again too, as before 0.17.1, as well as in the
+  output.
+
 ## 0.17.1 - 2026-12-23
 
 - Murmur's own messages ("Plugin state saved.", "Output font: ...", "Saved host:port ...") now go
