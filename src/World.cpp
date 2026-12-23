@@ -839,6 +839,12 @@ void World::warn(const QString &text)
     noteEnd();
 }
 
+void World::say(const QString &text)
+{
+    noteRun("[murmur] " + text, QColor(Qt::cyan));
+    noteEnd();
+}
+
 void World::error(const QString &text)
 {
     if (errorLog) *errorLog << text;

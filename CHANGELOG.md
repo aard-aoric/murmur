@@ -3,6 +3,12 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.17.1 - 2026-12-23
+
+- Murmur's own messages ("Plugin state saved.", "Output font: ...", "Saved host:port ...") now go
+  to the output as a cyan `[murmur]` line instead of the status bar, which the phone screen does
+  not show.
+
 ## 0.17.0 - 2026-12-23
 
 - **View > Mouse Pointer** shows or hides the mouse pointer, and Murmur remembers it (`window.ini`,

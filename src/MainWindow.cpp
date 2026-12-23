@@ -339,7 +339,7 @@ void MainWindow::makeActions()
     // as MUSHclient's save: every plugin's state now (quitting does it too; a killed client does not)
     m_saveStateAct = act("Save Plugin State", QKeySequence(), [this] {
         m_world->saveAllState();
-        statusBar()->showMessage("Plugin state saved.", 3000);
+        m_world->say("Plugin state saved.");   // in the output: the phone shows no status bar
     });
 }
 
@@ -414,7 +414,7 @@ void MainWindow::setOutputFont(const QString &family, int points)
     picked.setValue("display/output_font_size", points);
     picked.sync();
     m_output->setFont(clientFont(m_world, "output"));   // also tells plugins (GetAlphaOption("output_font_name"))
-    statusBar()->showMessage(QString("Output font: %1 %2").arg(m_output->font().family()).arg(points), 3000);
+    m_world->say(QString("Output font: %1 %2").arg(m_output->font().family()).arg(points));
 }
 
 // Host and port, saved in window.ini [world] (wins over murmur.ini and the world file); connects at once
@@ -444,8 +444,7 @@ void MainWindow::editConnection()
     picked.setValue("world/port", m_world->port);
     picked.sync();
     if (!m_world->connectToMud())
-        statusBar()->showMessage(QString("Saved %1:%2. Disconnect and Connect to use it.")
-                                     .arg(m_world->host).arg(m_world->port), 5000);
+        m_world->say(QString("Saved %1:%2. Disconnect and Connect to use it.").arg(m_world->host).arg(m_world->port));
 }
 
 // Text goes at the very end; the view follows it unless the user scrolled up.

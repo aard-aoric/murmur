@@ -97,6 +97,7 @@ public:
                  const QString &link = QString(), const QString &hint = QString(), bool url = false);
     void noteEnd();            // ends the note line (Note = Tell + end)
     void warn(const QString &text);
+    void say(const QString &text);   // Murmur's own message: "[murmur] text" in cyan, as our plugins' print_action
     void error(const QString &text);
     // Trace (MUSHclient's SetTrace / GetTrace / TraceOut): "TRACE: [Plugin "name": ]message" notes for the
     // aliases and triggers that match and the timers that fire. p: whose item it is (world script: no prefix).
