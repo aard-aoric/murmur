@@ -24,8 +24,8 @@ support or fixes are promised.
 | Ubuntu 24.04, arm64 and x86_64 | offline tests pass; played live on arm64 in Docker (virtual screen, no sound) |
 | macOS on Intel, Fedora, Arch | **untested**: the scripts are written but never run. If you try one, please open an issue saying whether it worked |
 
-With a VNC viewer such as noVNC, a Linux setup can be played from a phone's browser; this
-repository does not include it. **Warning:** a VNC session controls your logged-in character, so
+With a VNC viewer such as noVNC, a Linux setup can be played from a phone's browser: how to set it
+up is in [HELP-DOCKER.md](HELP-DOCKER.md) and [HELP-VNC.md](HELP-VNC.md). **Warning:** a VNC session controls your logged-in character, so
 keep its port on your own network with a password, never open to the internet.
 
 ## Install
