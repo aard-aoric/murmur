@@ -3,6 +3,13 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.17.7 - 2026-12-24
+
+- **Playing from a phone, written down.** [HELP-DOCKER.md](HELP-DOCKER.md): Murmur in a Docker
+  container on a virtual screen (Dockerfile, start script, build, run, stop so it saves).
+  [HELP-VNC.md](HELP-VNC.md): seeing and playing it from a phone's browser with noVNC, keeping the
+  port safe, Tailscale for away from home, phone settings and touch tweaks. Documentation only.
+
 ## 0.17.6 - 2026-12-23
 
 - Fix for 0.17.4 (`touch_scroll=on`): a tap on a button that a plugin covers with a same-size copy
