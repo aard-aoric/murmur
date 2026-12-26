@@ -3,6 +3,12 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.18.3 - 2026-12-27
+
+- Fix for 0.18.2: on the phone the scroll bar dragged to the bottom still counted as scrolled back,
+  so the next line did not scroll into view and the splitscreen came back. The empty line new text
+  goes on sat just below the view; now the end is where the last line with text is fully visible.
+
 ## 0.18.2 - 2026-12-27
 
 - Fix: the output's scroll bar dragged all the way down now counts as the end, so the

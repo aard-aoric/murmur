@@ -486,18 +486,23 @@ void MainWindow::editConnection()
         say(QString("Saved %1:%2. Disconnect and Connect to use it.").arg(m_world->host).arg(m_world->port));
 }
 
-// The view shows the end: the scroll bar at its maximum, or the last line on screen. With wrapped lines Qt's range
-// counts more lines than there are (they are laid out only once shown), and a scroll bar dragged to its maximum is
-// put back where the last line is at the bottom: short of the maximum, so it looked paused (the splitscreen stayed).
+// The view shows the end: the scroll bar at its maximum, or the last line with text whole on screen. With wrapped
+// lines Qt's range counts more lines than there are (they are laid out only once shown), and a scroll bar dragged to
+// its maximum is put back short of it, the empty line new text goes on just below the view (0.18.2 checked that
+// line: on the phone's 15 px rows it was below, so it stayed paused and the splitscreen came back on the next line).
 bool MainWindow::atEnd() const
 {
     const QScrollBar *bar = m_output->verticalScrollBar();
     if (bar->value() >= bar->maximum()) return true;
-    // the last row that fits whole is in the last line (below the text, the nearest is the end too). Not the bottom
-    // edge: a row cut in half shows there, the last line when scrolled up one. Not cursorRect: lines off screen that
-    // are not laid out yet give an empty rectangle
-    const int lastRow = m_output->viewport()->height() - m_output->fontMetrics().lineSpacing();
-    return m_output->cursorForPosition(QPoint(0, lastRow)).block() == m_output->document()->lastBlock();
+    QTextBlock last = m_output->document()->lastBlock();
+    if (last.length() <= 1 && last.previous().isValid()) last = last.previous();   // the empty line new text goes on
+    const int vh = m_output->viewport()->height();
+    if (m_output->cursorForPosition(QPoint(0, vh - 1)).block().blockNumber() < last.blockNumber())
+        return false;   // not even at the bottom edge (cheap; cursorRect walks every line from the top of the view)
+    QTextCursor end(last);
+    end.movePosition(QTextCursor::EndOfBlock);
+    const QRect r = m_output->cursorRect(end);
+    return r.height() > 0 && r.bottom() <= vh;
 }
 
 // Text goes at the very end; the view follows it unless the user scrolled up.
