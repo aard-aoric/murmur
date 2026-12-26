@@ -22,7 +22,7 @@ which wins over the world file.
 |---|---|---|
 | Output font | **View > Font...**, **Bigger Text** (Cmd/Ctrl +), **Smaller Text** (Cmd/Ctrl -) | `[display]` `output_font=Andale Mono`, `output_font_size=12` |
 | Input font | | `[display]` `input_font=`, `input_font_size=` |
-| Host and port | **Connection > Connection Settings...** (Aardwolf: `aardmud.org`, port 23, 4000 or 4010), for example when port 23 is blocked where you are | `[world]` `host=`, `port=` |
+| Host and port | **Connection > Connection Settings...** (Aardwolf: `aardmud.org`, port 23, 4000 or 4010; port 7777 skips the wolf login screen), for example when port 23 is blocked where you are | `[world]` `host=`, `port=` |
 | Input bar above the output (touch screens: a screen keyboard covers the bottom) | | `[display]` `input_position=top` |
 | Wider scroll bar, easier to grab with a finger | | `[display]` `scrollbar_width=28` |
 | No hover text (touch screens: a tap is a hover too, and the tip covers a small screen) | | `[display]` `tooltips=off` |

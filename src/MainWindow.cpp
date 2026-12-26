@@ -482,7 +482,7 @@ void MainWindow::editConnection()
     auto *form = new QFormLayout(&dialog);
     form->addRow("Host:", host);
     form->addRow("Port:", port);
-    form->addRow(new QLabel("Aardwolf: aardmud.org, port 23, 4000 or 4010 (all the same)."));
+    form->addRow(new QLabel("Aardwolf: aardmud.org, port 23, 4000 or 4010.\nPort 7777 is the same game without the wolf login screen."));
     form->addRow(buttons);
     if (dialog.exec() != QDialog::Accepted || host->text().trimmed().isEmpty()) return;
 
