@@ -3,6 +3,11 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.17.8 - 2026-12-26
+
+- **Port 7777 listed.** Connection Settings and [HELP.md](HELP.md) now name Aardwolf's port 7777:
+  the same game, without the wolf login screen (working again since the 25 Dec 2026 reboot).
+
 ## 0.17.7 - 2026-12-24
 
 - **Playing from a phone, written down.** [HELP-DOCKER.md](HELP-DOCKER.md): Murmur in a Docker
