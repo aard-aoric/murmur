@@ -182,7 +182,7 @@ MainWindow::MainWindow(World *world) : m_world(world)
     // As MUSHclient's auto pause: scrolled up = paused (new text does not move the view),
     // back at the bottom = running again. Plugins hear about every move (splitscreen).
     connect(m_output->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
-        m_paused = value < m_output->verticalScrollBar()->maximum();
+        m_paused = !atEnd();
         m_world->callAll("OnPluginDrawOutputWindow", {value + 1, value * outputFontHeight(), QByteArray()});
     });
     connect(m_output, &QPlainTextEdit::selectionChanged, this, [this] { m_world->callAll("OnPluginSelectionChanged", {}); });
@@ -486,11 +486,23 @@ void MainWindow::editConnection()
         say(QString("Saved %1:%2. Disconnect and Connect to use it.").arg(m_world->host).arg(m_world->port));
 }
 
+// The view shows the end: the scroll bar at its maximum, or the last line on screen. With wrapped lines Qt's range
+// counts more lines than there are (they are laid out only once shown), and a scroll bar dragged to its maximum is
+// put back where the last line is at the bottom: short of the maximum, so it looked paused (the splitscreen stayed).
+bool MainWindow::atEnd() const
+{
+    const QScrollBar *bar = m_output->verticalScrollBar();
+    if (bar->value() >= bar->maximum()) return true;
+    // the last row that fits whole is in the last line (below the text, the nearest is the end too). Not the bottom
+    // edge: a row cut in half shows there, the last line when scrolled up one. Not cursorRect: lines off screen that
+    // are not laid out yet give an empty rectangle
+    const int lastRow = m_output->viewport()->height() - m_output->fontMetrics().lineSpacing();
+    return m_output->cursorForPosition(QPoint(0, lastRow)).block() == m_output->document()->lastBlock();
+}
+
 // Text goes at the very end; the view follows it unless the user scrolled up.
 void MainWindow::appendRun(const QString &text, const Style &style)
 {
-    QScrollBar *bar = m_output->verticalScrollBar();
-    const bool atBottom = bar->value() >= bar->maximum() - 2;
     QTextCharFormat format;
     format.setForeground(style.fg);
     if (style.bg.isValid()) format.setBackground(style.bg);
@@ -503,7 +515,7 @@ void MainWindow::appendRun(const QString &text, const Style &style)
     QTextCursor cursor(m_output->document());
     cursor.movePosition(QTextCursor::End);
     cursor.insertText(text, format);
-    if (atBottom && !m_paused) bar->setValue(bar->maximum());
+    if (!m_paused) m_output->verticalScrollBar()->setValue(m_output->verticalScrollBar()->maximum());   // running: at the end
 }
 
 // A full buffer (maximumBlockCount) drops its oldest line on each new one. As MUSHclient, the text shown
@@ -512,7 +524,7 @@ void MainWindow::newline()
 {
     QTextDocument *doc = m_output->document();
     QScrollBar *bar = m_output->verticalScrollBar();
-    const bool follow = !m_paused && bar->value() >= bar->maximum() - 40;
+    const bool follow = !m_paused && (bar->value() >= bar->maximum() - 40 || atEnd());
     const QTextBlock top = m_output->cursorForPosition(QPoint(0, 0)).block();   // the top line shown
     const int topLine = top.firstLineNumber();
 

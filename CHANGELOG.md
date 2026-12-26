@@ -3,6 +3,13 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.18.2 - 2026-12-27
+
+- Fix: the output's scroll bar dragged all the way down now counts as the end, so the
+  splitscreen closes and new text is followed again. With long, wrapped lines Qt stops the
+  scroll bar a little short of its maximum (at the real last line), and Murmur still thought you
+  were scrolled back.
+
 ## 0.18.1 - 2026-12-26
 
 - Fix (`touch_scroll=on`): the splitscreen can be resized with a finger. Its bar both drags and

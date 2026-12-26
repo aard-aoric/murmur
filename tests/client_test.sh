@@ -62,7 +62,7 @@ file=$T/test.mcl
 plugins=$MC/worlds/plugins
 import_state=$T/import
 [plugins]
-load=aard_GMCP_handler.xml, ${TWX:+TextWindowX.xml, }$PWD/tests/plugins/Test_Probe.XML
+load=${PLUGINS:-aard_GMCP_handler.xml, ${TWX:+TextWindowX.xml, }$PWD/tests/plugins/Test_Probe.XML}
 skip=Automatic_Backup.xml, plugin_list.xml, plugin_summary.xml, aard_package_update_checker.xml
 [sound]
 cue_file=cues.txt
@@ -74,13 +74,13 @@ INI
     pkill -TERM -f "$APP --size 1100x750 --quit-after 30"
     wait $!
   else
-    (cd "$T" && QT_QPA_PLATFORM=offscreen MURMUR_STDOUT=1 MURMUR_MUTE=1 MURMUR_MENU_LOG=1 "$APP" --size 1100x750 --quit-after 5 "$@" > "$T/client$1.out" 2>&1)
+    (cd "$T" && QT_QPA_PLATFORM=offscreen MURMUR_STDOUT=1 MURMUR_MUTE=1 MURMUR_MENU_LOG=1 "$APP" --size "${SIZE:-1100x750}" --quit-after 5 "$@" > "$T/client$1.out" 2>&1)
   fi
   wait $MUD
   tail -1 "$T/mud$1.out" > "$T/mud$1.json"
   cp "$T/cues.txt" "$T/cues$1.txt" 2>/dev/null   # each start empties cues.txt (it writes the input bar's place)
   # macOS sh (bash, POSIX mode) keeps "VAR=x session N" set after the call: STOP_SIGNAL=1 killed every later session at 4 s
-  unset STOP_SIGNAL SAVED_PORT WORLD_EXTRA INI_EXTRA MURMUR_CONFIRM
+  unset STOP_SIGNAL SAVED_PORT WORLD_EXTRA INI_EXTRA MURMUR_CONFIRM SIZE PLUGINS
 }
 
 if [ -n "$TWX" ]; then
@@ -194,6 +194,11 @@ session 13 --offline --type "wal one" --type "wal two" \
 # a swipe scrolls it and never presses it
 INI_EXTRA="[display]
 touch_scroll=on" session 14 --offline --drag 430,110,430,150,600,700 --drag 430,110,430,150,600
+# the scroll bar dragged to the end with wrapped lines is at the end (not paused): Qt's range counts more lines than
+# there are and puts the scroll bar back where the last line is at the bottom, short of the maximum (the splitscreen
+# stayed open). A small window, as a phone, and without aard_GMCP_handler: with either the old code got there anyway
+PLUGINS="$PWD/tests/plugins/Test_Probe.XML" SIZE=600x400 session 15 --offline --exec '\\\for i = 1, 600 do Note(string.rep("word ", 40) .. i) end; SetScroll(0, true); DoAfterSpecial(2.5, [[Note("ENDPAUSED " .. tostring(GetInfo(114)))]], 12)' \
+  --drag 590,35,590,900,600
 # the plugin test (--check; the Plugins window's Test button): New...'s template, and a broken plugin
 sed -e 's/@NAME@/HelloX/g' -e 's/@COMMAND@/hx/g' -e 's/@ID@/dddddddddddddddddddddddd/' \
     -e 's/@PURPOSE@/Says hello/g' -e 's/@DATE@/2026-12-18 12:00:00/' src/templates/plugin.xml > "$T/HelloX.xml"
@@ -296,6 +301,7 @@ check "GetCommandList: history newest first; RepeatLastCommand sends the last ag
   'grep -qxF "CMDLIST wal two|wal one 1" "$T/client13.out" && grep -qxF "REPEAT 0" "$T/client13.out" && [ "$(grep -c "^WORLDALIAS two" "$T/client13.out")" = 2 ] && grep -qxF "INPUT keep" "$T/client13.out"'
 check "touch_scroll: a held finger drags a spot that also scrolls (splitscreen bar), a swipe scrolls it" \
   '[ "$(grep -c "^PROBE hotspot down dw" "$T/client14.out")" = 1 ] && grep -q "^PROBE drag dw" "$T/client14.out" && grep -q "^PROBE hotspot up dw" "$T/client14.out" && grep -q "^PROBE wheel" "$T/client14.out"'
+check "scroll bar dragged to the end with wrapped lines: at the end, not paused" 'grep -qxF "ENDPAUSED false" "$T/client15.out"'
 check "touch_scroll: new lines while the finger is down (full buffer) do not move the scrolled-back text" \
   'n=$(grep -a "^HELD " "$T/client12.out" | cut -d" " -f2); [ -n "$n" ] && [ "${n%.*}" -ge 50 ] && [ "${n%.*}" -le 70 ]'
 check "touch_scroll: a tap on a wheel spot still clicks (also after a 15 px slide), a drag scrolls without a press, a near miss hits, a same-size copy does not take the tap" \

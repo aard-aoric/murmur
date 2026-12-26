@@ -73,6 +73,7 @@ private:
     void newline();
     void clearOutput();
     void sendTyped(const QString &typed, bool fromInput);
+    bool atEnd() const;
     void mudLineDone(long line, bool omit);
     int endPosition() const;
     void makeActions();                          // Edit / View menu actions, shared with the output's right-click menu
