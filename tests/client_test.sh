@@ -190,6 +190,10 @@ touch_scroll=on" session 12 --offline --exec '\\\for i = 1, 300 do Note("line " 
 # world alias "wal" shows it) and leaves the input bar alone
 session 13 --offline --type "wal one" --type "wal two" \
   --exec '\\\local t = GetCommandList(0); Note("CMDLIST " .. table.concat(t, "|") .. " " .. #GetCommandList(1)); SetCommand("keep"); Note("REPEAT " .. DoCommand("RepeatLastCommand")); DoAfterSpecial(0.5, [[Note("INPUT " .. GetCommand())]], 12)'
+# touch_scroll on a spot that drags and takes the wheel (the splitscreen's bar): held 0.7 s, the finger drags it;
+# a swipe scrolls it and never presses it
+INI_EXTRA="[display]
+touch_scroll=on" session 14 --offline --drag 430,110,430,150,600,700 --drag 430,110,430,150,600
 # the plugin test (--check; the Plugins window's Test button): New...'s template, and a broken plugin
 sed -e 's/@NAME@/HelloX/g' -e 's/@COMMAND@/hx/g' -e 's/@ID@/dddddddddddddddddddddddd/' \
     -e 's/@PURPOSE@/Says hello/g' -e 's/@DATE@/2026-12-18 12:00:00/' src/templates/plugin.xml > "$T/HelloX.xml"
@@ -290,6 +294,8 @@ check "touch_scroll on the output: a slow 60 px drag scrolls a few lines (was 60
   'n=$(grep -a "^SCROLLED " "$T/client11.out" | cut -d" " -f2); [ -n "$n" ] && [ "${n%.*}" -ge 1 ] && [ "${n%.*}" -le 10 ]'
 check "GetCommandList: history newest first; RepeatLastCommand sends the last again, input bar kept" \
   'grep -qxF "CMDLIST wal two|wal one 1" "$T/client13.out" && grep -qxF "REPEAT 0" "$T/client13.out" && [ "$(grep -c "^WORLDALIAS two" "$T/client13.out")" = 2 ] && grep -qxF "INPUT keep" "$T/client13.out"'
+check "touch_scroll: a held finger drags a spot that also scrolls (splitscreen bar), a swipe scrolls it" \
+  '[ "$(grep -c "^PROBE hotspot down dw" "$T/client14.out")" = 1 ] && grep -q "^PROBE drag dw" "$T/client14.out" && grep -q "^PROBE hotspot up dw" "$T/client14.out" && grep -q "^PROBE wheel" "$T/client14.out"'
 check "touch_scroll: new lines while the finger is down (full buffer) do not move the scrolled-back text" \
   'n=$(grep -a "^HELD " "$T/client12.out" | cut -d" " -f2); [ -n "$n" ] && [ "${n%.*}" -ge 50 ] && [ "${n%.*}" -le 70 ]'
 check "touch_scroll: a tap on a wheel spot still clicks (also after a 15 px slide), a drag scrolls without a press, a near miss hits, a same-size copy does not take the tap" \

@@ -3,6 +3,13 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.18.1 - 2026-12-26
+
+- Fix (`touch_scroll=on`): the splitscreen can be resized with a finger. Its bar both drags and
+  scrolls, and a finger only ever scrolled it. Now **hold the finger still for half a second,
+  then move** to drag; a quick swipe still scrolls and a tap still clicks. The same goes for
+  every spot that does both: text selection in text windows, panning the mapper.
+
 ## 0.18.0 - 2026-12-26
 
 - **`GetCommandList(count)`**: the input bar's command history for scripts, newest first, as in

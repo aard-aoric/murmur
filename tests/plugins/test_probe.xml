@@ -110,6 +110,12 @@ function OnPluginInstall()
   check(WindowAddHotspot("probe3", "sd", 0, 0, 20, 20, "", "", "probe_down", "", "probe_up", "", 0, 0))
   check(WindowAddHotspot("probe3", "sd2", 0, 0, 20, 20, "", "", "probe_down", "", "probe_up", "", 0, 0))
   check(WindowShow("probe3", true))
+  -- touch_scroll: a spot that drags and takes the wheel (the splitscreen's bar): a swipe scrolls, a hold then drags
+  check(WindowCreate("probe4", 400, 100, 60, 60, 0, miniwin.create_absolute_location, ColourNameToRGB("blue")))
+  check(WindowAddHotspot("probe4", "dw", 0, 0, 0, 0, "", "", "probe_down", "", "probe_up", "", 0, 0))
+  check(WindowDragHandler("probe4", "dw", "probe_drag", "", 0))
+  check(WindowScrollwheelHandler("probe4", "dw", "probe_wheel"))
+  check(WindowShow("probe4", true))
 end
 
 -- each shown line once, with its colour runs (splitscreen copies them like this)
@@ -149,6 +155,7 @@ end
 
 function probe_down(flags, id) Note("PROBE hotspot down " .. id) end
 function probe_wheel(flags, id) Note("PROBE wheel back=" .. tostring(bit.band(flags, miniwin.wheel_scroll_back) ~= 0)) end
+function probe_drag(flags, id) Note("PROBE drag " .. id) end
 function probe_up(flags, id) Note("PROBE hotspot up " .. id .. " left=" .. tostring(bit.band(flags, miniwin.hotspot_got_lh_mouse) ~= 0)) end
 
 function probe_opt(name, line, wildcards) Note("PROBE opt [" .. tostring(wildcards[1]) .. "]") end

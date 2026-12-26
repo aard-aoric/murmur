@@ -53,6 +53,14 @@ OutputArea::OutputArea(World *world, QWidget *parent) : QWidget(parent), m_world
     m_overlay->raise();
     connect(world, &World::miniWindowsChanged, this, &OutputArea::relayout);
     world->showMenu = [this](MiniWindow *w, int x, int y, const QString &items) { return showMenu(w, x, y, items); };
+    m_touchHold.setSingleShot(true);
+    m_touchHold.setInterval(kTouchHold);
+    connect(&m_touchHold, &QTimer::timeout, this, [this] {   // the finger stayed: press now, its moves drag
+        if (!m_touch.active || m_touch.scrolling) return;
+        const TouchPress t = m_touch;
+        m_touch = {};
+        pressNow(t.start, Qt::LeftButton, t.mods, t.doubleClick);
+    });
 }
 
 void OutputArea::resizeEvent(QResizeEvent *)
@@ -250,6 +258,7 @@ void OutputArea::mouseMoved(QPoint pos, Qt::KeyboardModifiers mods)
     if (m_touch.active) {   // touch_scroll: a finger on a scrollable spot
         if (!m_touch.scrolling && (pos - m_touch.start).manhattanLength() < kTapSlop) return;
         m_touch.scrolling = true;
+        m_touchHold.stop();
         m_touch.carry += pos.y() - m_touch.last.y();
         m_touch.last = pos;
         // a wheel step per 12 px; size 36 = 12 px for TextRect (it scrolls ceil(size / 3 / line height) lines),
@@ -309,6 +318,8 @@ void OutputArea::mousePressed(QPoint pos, Qt::MouseButton button, Qt::KeyboardMo
         QString name, hs;
         if (const MiniWindow *w = hit(pos, &name, &hs); w && !wheelSpot(w, pos).isEmpty()) {
             m_touch = {true, false, doubleClick, pos, pos, 0, mods};   // a tap or a scroll: the move or the release decides
+            const auto h = w->hotspots.find(hs);
+            if (h != w->hotspots.end() && !h->second.dragMove.isEmpty()) m_touchHold.start();   // or a hold: a drag
             return;
         }
     }
@@ -348,6 +359,7 @@ void OutputArea::pressNow(QPoint pos, Qt::MouseButton button, Qt::KeyboardModifi
 void OutputArea::mouseReleased(QPoint pos)
 {
     if (m_touch.active) {
+        m_touchHold.stop();
         const TouchPress t = m_touch;
         m_touch = {};
         if (!t.scrolling) {   // a tap: the click it was

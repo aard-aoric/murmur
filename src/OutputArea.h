@@ -3,6 +3,7 @@
 // (Calculate_MiniWindow_Rectangles, Mouse_*_MiniWindow).
 #pragma once
 #include <QPlainTextEdit>
+#include <QTimer>
 #include <QWidget>
 
 class World;
@@ -46,11 +47,14 @@ private:
     QString m_previousWindow;   // the window the mouse was last over (or pressed in)
     QString m_downWindow;       // the window a button went down in
     // touch_scroll: a left press on a spot that takes the wheel waits; moved kTapSlop px it scrolls (the press is
-    // never sent), released before that it is sent as a click
+    // never sent), released before that it is sent as a click; held kTouchHold ms on a spot that also drags (the
+    // splitscreen's bar, a text window's selection, the mapper's pan) it is pressed, so the finger drags it
     static constexpr int kTapSlop = 20;   // a finger rolls a few px in a tap (noVNC sends a move of 10 px or more as a drag)
+    static constexpr int kTouchHold = 500;
     static constexpr int kTapReach = 12;  // a tap this close to a hotspot (in a gap between buttons) still hits it
     struct TouchPress { bool active = false, scrolling = false, doubleClick = false; QPoint start, last; int carry = 0;
                         Qt::KeyboardModifiers mods; } m_touch;
+    QTimer m_touchHold;
     QImage m_background;        // SetBackgroundImage, drawn under everything
     int m_backgroundMode = 0;
 };

@@ -172,7 +172,7 @@ int main(int argc, char *argv[])
 
     // Tests: --click X,Y = a left click in the output area (--rclick: right click); --drag X1,Y1,X2,Y2[,MS] =
     // press at the first point, move to the second in steps (spread over MS milliseconds, as a finger), release
-    // there. 1.5 s after start, 0.5 s apart (plus MS).
+    // there; X1,Y1,X2,Y2,MS,HOLD = the finger rests HOLD ms before it moves. 1.5 s after start, 0.5 s apart (plus MS, HOLD).
     int clickDelay = 1500;
     for (int i = 0; i + 1 < args.size(); ++i) {
         if (args[i] != "--click" && args[i] != "--rclick" && args[i] != "--drag") continue;
@@ -181,7 +181,8 @@ int main(int argc, char *argv[])
         const QPoint from(v.value(0).toInt(), v.value(1).toInt());
         const QPoint to = v.size() >= 4 ? QPoint(v[2].toInt(), v[3].toInt()) : from;
         const int ms = v.value(4).toInt();
-        QTimer::singleShot(clickDelay, &window, [&window, from, to, button, ms] {
+        const int hold = v.value(5).toInt();
+        QTimer::singleShot(clickDelay, &window, [&window, from, to, button, ms, hold] {
             QWidget *area = window.outputArea();
             QWidget *target = area->childAt(from);
             if (!target) target = area;
@@ -194,9 +195,9 @@ int main(int argc, char *argv[])
             if (ms > 0) {   // a finger: 20 steps over ms, released after a short rest
                 const int steps = 20;
                 for (int step = 1; step <= steps; ++step)
-                    QTimer::singleShot(ms * step / steps, target, [send, from, to, button, step] {
+                    QTimer::singleShot(hold + ms * step / steps, target, [send, from, to, button, step] {
                         send(QEvent::MouseMove, from + (to - from) * step / steps, Qt::NoButton, button); });
-                QTimer::singleShot(ms + 100, target, [send, to, button] { send(QEvent::MouseButtonRelease, to, button, Qt::NoButton); });
+                QTimer::singleShot(hold + ms + 100, target, [send, to, button] { send(QEvent::MouseButtonRelease, to, button, Qt::NoButton); });
                 return;
             }
             for (int step = 1; step <= 5 && from != to; ++step)
@@ -208,7 +209,7 @@ int main(int argc, char *argv[])
                 QApplication::sendEvent(target, &e);
             }
         });
-        clickDelay += 500 + ms;
+        clickDelay += 500 + ms + hold;
     }
 
     // Tests: --type TEXT = typed into the input bar and Enter pressed, 0.5 s after start (0.1 s apart), before --exec
