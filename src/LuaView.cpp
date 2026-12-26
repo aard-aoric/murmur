@@ -21,6 +21,17 @@ View *view(lua_State *L) { return world(L)->view; }
 // ------------------------------------------------------------- command line
 
 int L_GetCommand(lua_State *L) { pushStr(L, view(L) ? view(L)->commandText() : QString()); return 1; }
+// GetCommandList(count): the input bar's history, newest first, as MUSHclient; count 0 (or less) = all; none = nil
+int L_GetCommandList(lua_State *L)
+{
+    const QStringList history = view(L) ? view(L)->commandHistory() : QStringList();
+    if (history.isEmpty()) { lua_pushnil(L); return 1; }
+    const long count = optLong(L, 1);
+    const int n = count <= 0 ? int(history.size()) : int(qMin<long>(count, history.size()));
+    lua_newtable(L);
+    for (int i = 0; i < n; ++i) { pushStr(L, history[history.size() - 1 - i]); lua_rawseti(L, -2, i + 1); }
+    return 1;
+}
 // PasteCommand(text): into the command line at the cursor, over the selection; returns what it replaced
 int L_PasteCommand(lua_State *L) { pushStr(L, view(L) ? view(L)->pasteCommand(toStr(L, 1)) : QString()); return 1; }
 int L_SetCommandSelection(lua_State *L)
@@ -377,7 +388,7 @@ int L_GetNotepadWindowPosition(lua_State *L)
 }
 
 const luaL_Reg kViewLib[] = {
-    {"GetCommand", L_GetCommand}, {"PasteCommand", L_PasteCommand}, {"SetCommandSelection", L_SetCommandSelection},
+    {"GetCommand", L_GetCommand}, {"GetCommandList", L_GetCommandList}, {"PasteCommand", L_PasteCommand}, {"SetCommandSelection", L_SetCommandSelection},
     {"GetCommandCursorPosition", L_GetCommandCursorPosition}, {"SetCommandWindowHeight", L_SetCommandWindowHeight},
     {"GetCommandWindowDesiredHeight", L_GetCommandWindowDesiredHeight},
     {"SetCommandWindowAutoResizeSuppressed", L_okOnly}, {"SetCommandWindowWidth", L_okOnly},

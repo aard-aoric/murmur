@@ -13,6 +13,7 @@ class CommandLine : public QLineEdit {
 public:
     using QLineEdit::QLineEdit;
     void remember(const QString &command);
+    const QStringList &history() const { return m_history; }   // oldest first
 protected:
     void keyPressEvent(QKeyEvent *e) override;   // up/down = history
     bool event(QEvent *e) override;               // keys with an accelerator are not typed
@@ -33,6 +34,7 @@ public:
 
     // View (what the Lua API reaches in the window)
     QString commandText() const override { return m_input->text(); }
+    QStringList commandHistory() const override { return m_input->history(); }
     void setCommandText(const QString &text) override { m_input->setText(text); }
     QString pasteCommand(const QString &text) override { const QString was = m_input->selectedText(); m_input->insert(text); return was; }
     void selectCommand(int first, int last) override;
@@ -70,6 +72,7 @@ private:
     void appendRun(const QString &text, const Style &style);
     void newline();
     void clearOutput();
+    void sendTyped(const QString &typed, bool fromInput);
     void mudLineDone(long line, bool omit);
     int endPosition() const;
     void makeActions();                          // Edit / View menu actions, shared with the output's right-click menu

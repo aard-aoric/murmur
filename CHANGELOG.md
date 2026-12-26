@@ -3,6 +3,13 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.18.0 - 2026-12-26
+
+- **`GetCommandList(count)`**: the input bar's command history for scripts, newest first, as in
+  MUSHclient (`0` = all of it, `nil` when there is none).
+- **`DoCommand("RepeatLastCommand")`**: sends the last command again, as if typed, and leaves
+  whatever is in the input bar alone.
+
 ## 0.17.9 - 2026-12-26
 
 - Fix (`touch_scroll=on`): holding a finger on scrolled-back output (the splitscreen's upper part)

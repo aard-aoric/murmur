@@ -26,6 +26,7 @@ class View {
 public:
     virtual ~View() = default;
     virtual QString commandText() const = 0;
+    virtual QStringList commandHistory() const = 0;         // the input bar's history, oldest first
     virtual void setCommandText(const QString &text) = 0;
     virtual QString pasteCommand(const QString &text) = 0;   // at the cursor, over the selection; returns what it replaced
     virtual void selectCommand(int first, int last) = 0;   // 1-based columns; last -1 = to the end

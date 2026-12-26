@@ -186,6 +186,10 @@ WORLD_EXTRA='max_output_lines="200"' INI_EXTRA="[display]
 touch_scroll=on" session 12 --offline --exec '\\\for i = 1, 300 do Note("line " .. i) end' \
   --exec '\\\DoAfterSpecial(0.3, "before = GetInfo(296)", 12); DoAfterSpecial(1.5, [[for i = 1, 50 do Note("more " .. i) end]], 12); DoAfterSpecial(3.4, [[Note("HELD " .. (before - GetInfo(296)) / GetInfo(212))]], 12)' \
   --drag 500,250,500,370,3000
+# GetCommandList: the input bar's history, newest first; DoCommand("RepeatLastCommand") sends the newest again (the
+# world alias "wal" shows it) and leaves the input bar alone
+session 13 --offline --type "wal one" --type "wal two" \
+  --exec '\\\local t = GetCommandList(0); Note("CMDLIST " .. table.concat(t, "|") .. " " .. #GetCommandList(1)); SetCommand("keep"); Note("REPEAT " .. DoCommand("RepeatLastCommand")); DoAfterSpecial(0.5, [[Note("INPUT " .. GetCommand())]], 12)'
 # the plugin test (--check; the Plugins window's Test button): New...'s template, and a broken plugin
 sed -e 's/@NAME@/HelloX/g' -e 's/@COMMAND@/hx/g' -e 's/@ID@/dddddddddddddddddddddddd/' \
     -e 's/@PURPOSE@/Says hello/g' -e 's/@DATE@/2026-12-18 12:00:00/' src/templates/plugin.xml > "$T/HelloX.xml"
@@ -284,6 +288,8 @@ check "cue file: the input bar's place on the screen (the phone opens its keyboa
   'grep -qE "^\{\"input\":\[[0-9]+,[0-9]+,[1-9][0-9]*,[1-9][0-9]*\]\}$" "$T/cues1.txt"'
 check "touch_scroll on the output: a slow 60 px drag scrolls a few lines (was 60: one per pixel)" \
   'n=$(grep -a "^SCROLLED " "$T/client11.out" | cut -d" " -f2); [ -n "$n" ] && [ "${n%.*}" -ge 1 ] && [ "${n%.*}" -le 10 ]'
+check "GetCommandList: history newest first; RepeatLastCommand sends the last again, input bar kept" \
+  'grep -qxF "CMDLIST wal two|wal one 1" "$T/client13.out" && grep -qxF "REPEAT 0" "$T/client13.out" && [ "$(grep -c "^WORLDALIAS two" "$T/client13.out")" = 2 ] && grep -qxF "INPUT keep" "$T/client13.out"'
 check "touch_scroll: new lines while the finger is down (full buffer) do not move the scrolled-back text" \
   'n=$(grep -a "^HELD " "$T/client12.out" | cut -d" " -f2); [ -n "$n" ] && [ "${n%.*}" -ge 50 ] && [ "${n%.*}" -le 70 ]'
 check "touch_scroll: a tap on a wheel spot still clicks (also after a 15 px slide), a drag scrolls without a press, a near miss hits, a same-size copy does not take the tap" \

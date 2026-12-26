@@ -205,23 +205,7 @@ MainWindow::MainWindow(World *world) : m_world(world)
             m_world->send(typed.toUtf8(), false);
             return;
         }
-        const QString command = m_world->commandEntered(typed);
-        if (command == "\t") return;                     // a plugin kept it (keyboard lockout)
-        m_input->clear();
-        if (command == "\r") return;
-        m_input->remember(typed);
-        // auto_repeat (world file), as MUSHclient: the command stays, selected, so Enter sends it
-        // again and typing replaces it. Set before running it, so a script's SetCommand still wins.
-        if (m_world->options.value("auto_repeat") == "y") {
-            m_input->setText(command);
-            m_input->selectAll();
-        }
-        if (m_world->options.value("unpause_on_send", "1") != "0") {   // typing goes back to the bottom
-            m_paused = false;
-            m_output->verticalScrollBar()->setValue(m_output->verticalScrollBar()->maximum());
-        }
-        if (!m_world->isConnected() && !command.startsWith("\\\\\\")) m_world->warn("Not connected (Connection > Connect, or Cmd+K)");
-        m_world->execute(command);
+        sendTyped(typed, true);
     });
     phoneSettings();
     m_input->setFocus();
@@ -540,6 +524,29 @@ void MainWindow::newline()
     else if (top.isValid()) bar->setValue(bar->value() - (topLine - top.firstLineNumber()));   // lines dropped above it
 }
 
+// A command as typed: Enter in the input bar (fromInput), or DoCommand("RepeatLastCommand"), which as MUSHclient
+// sends the newest history entry again and leaves the input bar as it is.
+void MainWindow::sendTyped(const QString &typed, bool fromInput)
+{
+    const QString command = m_world->commandEntered(typed);
+    if (command == "\t") return;                     // a plugin kept it (keyboard lockout)
+    if (fromInput) m_input->clear();
+    if (command == "\r") return;
+    m_input->remember(typed);
+    // auto_repeat (world file), as MUSHclient: the command stays, selected, so Enter sends it
+    // again and typing replaces it. Set before running it, so a script's SetCommand still wins.
+    if (fromInput && m_world->options.value("auto_repeat") == "y") {
+        m_input->setText(command);
+        m_input->selectAll();
+    }
+    if (m_world->options.value("unpause_on_send", "1") != "0") {   // typing goes back to the bottom
+        m_paused = false;
+        m_output->verticalScrollBar()->setValue(m_output->verticalScrollBar()->maximum());
+    }
+    if (!m_world->isConnected() && !command.startsWith("\\\\\\")) m_world->warn("Not connected (Connection > Connect, or Cmd+K)");
+    m_world->execute(command);
+}
+
 // As MUSHclient's Display > Clear Output Buffer: asks first (No by default), then empties the output
 // and the line list plugins read (GetLineInfo). The log, command history, plugins and variables stay.
 // Tests: MURMUR_CONFIRM=yes answers Yes and prints the question.
@@ -662,6 +669,9 @@ bool MainWindow::doCommand(const QString &name)
         emit m_accels[key].shortcut->activated();
     }
     else if (n == "clearoutput") clearOutput();
+    else if (n == "repeatlastcommand")   // as MUSHclient: once idle (not inside the calling script); none = nothing
+        QTimer::singleShot(0, this, [this] {
+            if (!m_input->history().isEmpty()) sendTyped(m_input->history().last(), false); });
     else if (n == "configureoutput") configDialog()->showTab(ConfigDialog::Output);
     else if (n == "configurelogging") configDialog()->showTab(ConfigDialog::Logging);
     else if (n == "configurenameandpassword") configDialog()->showTab(ConfigDialog::Connecting);

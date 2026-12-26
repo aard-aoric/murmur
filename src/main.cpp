@@ -15,6 +15,7 @@
 #include <QContextMenuEvent>
 #include <QMenu>
 #include <QMenuBar>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QTableWidget>
@@ -208,6 +209,20 @@ int main(int argc, char *argv[])
             }
         });
         clickDelay += 500 + ms;
+    }
+
+    // Tests: --type TEXT = typed into the input bar and Enter pressed, 0.5 s after start (0.1 s apart), before --exec
+    int typeDelay = 500;
+    for (int i = 0; i + 1 < args.size(); ++i) {
+        if (args[i] != "--type") continue;
+        QTimer::singleShot(typeDelay, &window, [&window, text = args[i + 1]] {
+            auto *input = window.findChild<CommandLine *>();
+            if (!input) return;
+            input->setText(text);
+            QKeyEvent press(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, "\r");
+            QApplication::sendEvent(input, &press);
+        });
+        typeDelay += 100;
     }
 
     // --menu "View>Mouse Pointer" (tests): that menu item, 1.5 s after start; prints MENU, the item, whether it is
