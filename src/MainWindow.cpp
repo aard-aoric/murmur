@@ -249,7 +249,9 @@ public:
 
 // touch_scroll on the output: QScroller moves the scroll bar by the finger's pixels, but QPlainTextEdit's scroll bar
 // counts lines (a 60 px drag scrolled 65 lines). This gives QScroller pixels and turns them back into lines, so the
-// text follows the finger.
+// text follows the finger. Only the finger's moves are applied, never QScroller's own position: that one is from the
+// press, and a full buffer moves the scroll bar under a held finger (newline keeps the text put while old lines go),
+// so setting it slid the scrolled-back text on by a line per new line (the splitscreen, 0.17.9).
 class LineScroll : public QObject {
 public:
     explicit LineScroll(QPlainTextEdit *edit) : QObject(edit), m_edit(edit) {}
@@ -259,20 +261,24 @@ public:
         QScrollBar *bar = m_edit->verticalScrollBar();
         if (e->type() == QEvent::ScrollPrepare) {
             auto *prepare = static_cast<QScrollPrepareEvent *>(e);
+            m_pos = bar->value() * line;
             prepare->setViewportSize(m_edit->viewport()->size());
             prepare->setContentPosRange(QRectF(0, 0, 0, bar->maximum() * line));
-            prepare->setContentPos(QPointF(0, bar->value() * line));
+            prepare->setContentPos(QPointF(0, m_pos));
             prepare->accept();
             return true;
         }
         if (e->type() == QEvent::Scroll) {
-            bar->setValue(qRound(static_cast<QScrollEvent *>(e)->contentPos().y() / line));
+            const int lines = int((static_cast<QScrollEvent *>(e)->contentPos().y() - m_pos) / line);   // whole lines
+            m_pos += lines * line;   // the rest waits for the next move
+            bar->setValue(bar->value() + lines);
             return true;
         }
         return false;
     }
 private:
     QPlainTextEdit *m_edit;
+    qreal m_pos = 0;   // QScroller's position (px) that the scroll bar has followed so far
 };
 
 // For a phone (Murmur over VNC, a touch screen), murmur.ini [display]:

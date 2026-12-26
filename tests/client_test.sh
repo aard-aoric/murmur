@@ -36,7 +36,9 @@ session() {   # $1 = session number
   WPORT=$PORT
   # WORLD_EXTRA: more <world> attributes for this session
   # SAVED_PORT=1: the world file names a dead port, window.ini (Connection Settings) the real one
-  if [ -n "$SAVED_PORT" ]; then WPORT=1; printf '[world]\nhost=127.0.0.1\nport=%s\n' "$PORT" > "$T/window.ini"; fi
+  if [ -n "$SAVED_PORT" ]; then WPORT=1; printf '[world]\nhost=127.0.0.1\nport=%s\n' "$PORT" > "$T/window.ini"
+  # without it, a port saved by an earlier session is a dead one (it won over the world file: no connection)
+  elif [ -f "$T/window.ini" ]; then grep -vE '^(host|port)=' "$T/window.ini" > "$T/window.tmp"; mv "$T/window.tmp" "$T/window.ini"; fi
   # password "s3cret;x" (with a ';') stored base64 like MUSHclient does
   cat > "$T/test.mcl" <<XML
 <?xml version="1.0" encoding="iso-8859-1"?>
@@ -77,6 +79,8 @@ INI
   wait $MUD
   tail -1 "$T/mud$1.out" > "$T/mud$1.json"
   cp "$T/cues.txt" "$T/cues$1.txt" 2>/dev/null   # each start empties cues.txt (it writes the input bar's place)
+  # macOS sh (bash, POSIX mode) keeps "VAR=x session N" set after the call: STOP_SIGNAL=1 killed every later session at 4 s
+  unset STOP_SIGNAL SAVED_PORT WORLD_EXTRA INI_EXTRA MURMUR_CONFIRM
 }
 
 if [ -n "$TWX" ]; then
@@ -167,15 +171,21 @@ touch_scroll=on" session 8 --click 110,110 --drag 110,104,110,119 --drag 110,104
 INI_EXTRA="[display]
 mouse_pointer=off" session 9 --menu "View>Mouse Pointer" --menu "Plugins>Save Plugin State"
 grep -s mouse_pointer "$T/window.ini" > "$T/pointer9.txt"
-# (SAVED_PORT= : "SAVED_PORT=1 session 5" left it set, and it rewrites window.ini at every start)
-SAVED_PORT= INI_EXTRA="[display]
+INI_EXTRA="[display]
 mouse_pointer=off" session 10 --menu "View>Mouse Pointer"
 grep -s mouse_pointer "$T/window.ini" > "$T/pointer10.txt"
 # touch_scroll on the output: a 60 px finger drag scrolls a few lines, not 60 (the scroll bar counts lines, the finger pixels)
+# (--offline: commands run 1 s after start; connected, 1 s after connecting, too late for the timed checks)
 INI_EXTRA="[display]
-touch_scroll=on" session 11 --exec '\\\for i = 1, 300 do Note("line " .. i) end' \
+touch_scroll=on" session 11 --offline --exec '\\\for i = 1, 300 do Note("line " .. i) end' \
   --exec '\\\DoAfterSpecial(0.3, "before = GetInfo(296)", 12); DoAfterSpecial(3, [[Note("SCROLLED " .. (before - GetInfo(296)) / GetInfo(212))]], 12)' \
   --drag 500,300,500,360,600
+# touch_scroll with a full buffer: lines arriving while the finger is down drop old lines and the view keeps its text;
+# the scroller set its old position back, so the scrolled-back text slid on by one line per new line (splitscreen)
+WORLD_EXTRA='max_output_lines="200"' INI_EXTRA="[display]
+touch_scroll=on" session 12 --offline --exec '\\\for i = 1, 300 do Note("line " .. i) end' \
+  --exec '\\\DoAfterSpecial(0.3, "before = GetInfo(296)", 12); DoAfterSpecial(1.5, [[for i = 1, 50 do Note("more " .. i) end]], 12); DoAfterSpecial(3.4, [[Note("HELD " .. (before - GetInfo(296)) / GetInfo(212))]], 12)' \
+  --drag 500,250,500,370,3000
 # the plugin test (--check; the Plugins window's Test button): New...'s template, and a broken plugin
 sed -e 's/@NAME@/HelloX/g' -e 's/@COMMAND@/hx/g' -e 's/@ID@/dddddddddddddddddddddddd/' \
     -e 's/@PURPOSE@/Says hello/g' -e 's/@DATE@/2026-12-18 12:00:00/' src/templates/plugin.xml > "$T/HelloX.xml"
@@ -274,6 +284,8 @@ check "cue file: the input bar's place on the screen (the phone opens its keyboa
   'grep -qE "^\{\"input\":\[[0-9]+,[0-9]+,[1-9][0-9]*,[1-9][0-9]*\]\}$" "$T/cues1.txt"'
 check "touch_scroll on the output: a slow 60 px drag scrolls a few lines (was 60: one per pixel)" \
   'n=$(grep -a "^SCROLLED " "$T/client11.out" | cut -d" " -f2); [ -n "$n" ] && [ "${n%.*}" -ge 1 ] && [ "${n%.*}" -le 10 ]'
+check "touch_scroll: new lines while the finger is down (full buffer) do not move the scrolled-back text" \
+  'n=$(grep -a "^HELD " "$T/client12.out" | cut -d" " -f2); [ -n "$n" ] && [ "${n%.*}" -ge 50 ] && [ "${n%.*}" -le 70 ]'
 check "touch_scroll: a tap on a wheel spot still clicks (also after a 15 px slide), a drag scrolls without a press, a near miss hits, a same-size copy does not take the tap" \
   '[ "$(grep -c "PROBE hotspot down hs" "$T/client8.out")" = 2 ] && grep -qF "PROBE hotspot up hs left=true" "$T/client8.out" && grep -qF "PROBE wheel back=false" "$T/client8.out" && grep -qF "PROBE wheel back=true" "$T/client8.out" && [ "$(grep -c "PROBE hotspot down btn" "$T/client8.out")" = 1 ] && grep -qF "PROBE hotspot up btn" "$T/client8.out" && grep -qF "PROBE hotspot down sd" "$T/client8.out" && ! grep -qF "PROBE hotspot down sd2" "$T/client8.out"'
 if [ -n "$TWX" ]; then

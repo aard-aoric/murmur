@@ -3,6 +3,12 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.17.9 - 2026-12-26
+
+- Fix (`touch_scroll=on`): holding a finger on scrolled-back output (the splitscreen's upper part)
+  no longer makes it slide on while new lines arrive. It only happened once the output buffer
+  was full, after a long session.
+
 ## 0.17.8 - 2026-12-26
 
 - **Port 7777 listed.** Connection Settings and [HELP.md](HELP.md) now name Aardwolf's port 7777:
