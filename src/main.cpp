@@ -199,7 +199,9 @@ int main(int argc, char *argv[])
 
     // Tests: --click X,Y = a left click in the output area (--rclick: right click); --drag X1,Y1,X2,Y2[,MS] =
     // press at the first point, move to the second in steps (spread over MS milliseconds, as a finger), release
-    // there; X1,Y1,X2,Y2,MS,HOLD = the finger rests HOLD ms before it moves. 1.5 s after start, 0.5 s apart (plus MS, HOLD).
+    // there; X1,Y1,X2,Y2,MS,HOLD = the finger rests HOLD ms before it moves; ...,REST = it rests REST ms at the end before
+    // it lets go (default 100), so a check can read the view while it is still down. 1.5 s after start, 0.5 s apart
+    // (plus MS, HOLD, REST).
     int clickDelay = 1500;
     for (int i = 0; i + 1 < args.size(); ++i) {
         if (args[i] != "--click" && args[i] != "--rclick" && args[i] != "--drag") continue;
@@ -209,7 +211,8 @@ int main(int argc, char *argv[])
         const QPoint to = v.size() >= 4 ? QPoint(v[2].toInt(), v[3].toInt()) : from;
         const int ms = v.value(4).toInt();
         const int hold = v.value(5).toInt();
-        afterStart(clickDelay, &window, [&window, from, to, button, ms, hold] {
+        const int rest = v.size() >= 7 ? v[6].toInt() : 100;
+        afterStart(clickDelay, &window, [&window, from, to, button, ms, hold, rest] {
             QWidget *area = window.outputArea();
             QWidget *target = area->childAt(from);
             if (!target) target = area;
@@ -224,7 +227,7 @@ int main(int argc, char *argv[])
                 for (int step = 1; step <= steps; ++step)
                     QTimer::singleShot(hold + ms * step / steps, target, [send, from, to, button, step] {
                         send(QEvent::MouseMove, from + (to - from) * step / steps, Qt::NoButton, button); });
-                QTimer::singleShot(hold + ms + 100, target, [send, to, button] { send(QEvent::MouseButtonRelease, to, button, Qt::NoButton); });
+                QTimer::singleShot(hold + ms + rest, target, [send, to, button] { send(QEvent::MouseButtonRelease, to, button, Qt::NoButton); });
                 return;
             }
             for (int step = 1; step <= 5 && from != to; ++step)
@@ -236,7 +239,7 @@ int main(int argc, char *argv[])
                 QApplication::sendEvent(target, &e);
             }
         });
-        clickDelay += 500 + ms + hold;
+        clickDelay += 500 + ms + hold + (ms > 0 ? rest - 100 : 0);   // the default rest keeps the old timing
     }
 
     // Tests: --type TEXT = typed into the input bar and Enter pressed, 0.5 s after start (0.1 s apart), before --exec

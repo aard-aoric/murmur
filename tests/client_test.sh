@@ -185,8 +185,10 @@ touch_scroll=on" session 11 --offline --exec '\\\for i = 1, 300 do Note("line " 
 # the scroller set its old position back, so the scrolled-back text slid on by one line per new line (splitscreen)
 WORLD_EXTRA='max_output_lines="200"' INI_EXTRA="[display]
 touch_scroll=on" session 12 --offline --exec '\\\for i = 1, 300 do Note("line " .. i) end' \
-  --exec '\\\DoAfterSpecial(0.3, "before = GetInfo(296)", 12); DoAfterSpecial(1.5, [[for i = 1, 50 do Note("more " .. i) end]], 12); DoAfterSpecial(3.4, [[Note("HELD " .. (before - GetInfo(296)) / GetInfo(212))]], 12)' \
-  --drag 500,250,500,370,3000
+  --exec '\\\DoAfterSpecial(0.3, "before = GetInfo(296)", 12); DoAfterSpecial(1.5, [[for i = 1, 50 do Note("more " .. i) end]], 12); DoAfterSpecial(3, [[Note("HELD " .. (before - GetInfo(296)) / GetInfo(212))]], 12)' \
+  --drag 500,250,500,370,2000,0,900
+# (28 Dec) the finger moves 1.5-3.5 s and rests until 4.4 s; HELD reads at 4 s, 0.5 s after its last move and 0.4 s
+# before it lets go. It read 0.1 s before the last move: on a busy machine the moves came late and the check failed.
 # GetCommandList: the input bar's history, newest first; DoCommand("RepeatLastCommand") sends the newest again (the
 # world alias "wal" shows it) and leaves the input bar alone
 session 13 --offline --type "wal one" --type "wal two" \
