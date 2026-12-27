@@ -5,6 +5,11 @@ raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the
 
 ## 0.21.3 - 2026-12-28
 
+- Linux: sounds now play through Qt's **GStreamer** backend when it is installed, instead of
+  FFmpeg. A player on Arch had Murmur crash at random while connected, even when idle, and the
+  crash pointed at Qt's FFmpeg sound backend (it could not be reproduced in a container, so this
+  is a precaution). `quick-start/arch.sh` installs it; on an existing Arch install run
+  `sudo pacman -S qt6-multimedia-gstreamer`. To keep FFmpeg: `QT_MEDIA_BACKEND=ffmpeg ./run.sh`.
 - `quick-start/import.sh` now also copies **SnDdb.db**, the database of Crowley's Search and
   Destroy; it had to be copied by hand. (Reported on Arch.)
 

@@ -23,6 +23,7 @@
 #include <QStatusBar>
 #include <QDir>
 #include <QFileInfo>
+#include <QLibraryInfo>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -105,6 +106,14 @@ int main(int argc, char *argv[])
     // --version: before QApplication, so it works without a screen
     for (int i = 1; i < argc; ++i)
         if (std::strcmp(argv[i], "--version") == 0) { std::printf("Murmur %s\n", MURMUR_VERSION); return 0; }
+#ifdef Q_OS_LINUX
+    // Sounds through Qt's GStreamer backend when it is installed (Arch: qt6-multimedia-gstreamer) and the user chose
+    // none: an Arch player's Murmur segfaulted at random while connected, even idle, with Qt's FFmpeg backend
+    // (27 Dec); not reproduced in a container. QT_MEDIA_BACKEND=ffmpeg ./run.sh still picks FFmpeg.
+    if (qEnvironmentVariableIsEmpty("QT_MEDIA_BACKEND")
+        && QFileInfo::exists(QLibraryInfo::path(QLibraryInfo::PluginsPath) + "/multimedia/libgstreamermediaplugin.so"))
+        qputenv("QT_MEDIA_BACKEND", "gstreamer");
+#endif
     QApplication app(argc, argv);
     app.installEventFilter(new FitOnScreen(&app));
     quitOnStopSignals(app);
