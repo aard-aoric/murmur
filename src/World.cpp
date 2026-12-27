@@ -128,14 +128,16 @@ static const QList<QPair<QString, QString>> kNamedMacroKeys = {
     {"look", "Ctrl+L"}, {"take", "Ctrl+T"}, {"whisper", "Ctrl+W"}, {"north", "Shift+Ctrl+N"},
     {"south", "Shift+Ctrl+S"}, {"up", "Shift+Ctrl+U"}, {"west", "Shift+Ctrl+W"}, {"quit", "Shift+Ctrl+Q"}};
 
-// As MUSHclient's Configure > Macros (its MacroF2 ... commands); F1, F6 and Ctrl+F4 are its own keys
+// As MUSHclient's Configure > Macros (its MacroF2 ... commands); Ctrl+F4 is its own key (close the window).
+// F1, Shift+F1, Ctrl+F1, F6 and Ctrl+F6 came in its 3.44 (Fiendish's fork, prefspropertypages.cpp); there F1 is a macro
+// only with "F1 for macros" on (else help): Murmur has no F1 help, so they are always macros (27 Dec, Arch: no F6)
 const QStringList &World::macroKeys()
 {
     static const QStringList keys = [] {
         QStringList k;
-        for (int f : {2, 3, 4, 5, 7, 8, 9, 10, 11, 12}) k << QString("F%1").arg(f);
-        for (int f = 2; f <= 12; ++f) k << QString("F%1+Shift").arg(f);
-        for (int f : {2, 3, 5, 7, 8, 9, 10, 11, 12}) k << QString("F%1+Ctrl").arg(f);
+        for (int f = 1; f <= 12; ++f) k << QString("F%1").arg(f);
+        for (int f = 1; f <= 12; ++f) k << QString("F%1+Shift").arg(f);
+        for (int f : {1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12}) k << QString("F%1+Ctrl").arg(f);
         for (const auto &named : kNamedMacroKeys) k << named.first;
         return k;
     }();

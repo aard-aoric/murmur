@@ -8,6 +8,8 @@
 #include <QPlainTextEdit>
 #include <QStringList>
 
+class QShortcut;
+
 class CommandLine : public QLineEdit {
     Q_OBJECT
 public:
@@ -18,11 +20,11 @@ protected:
     void keyPressEvent(QKeyEvent *e) override;   // up/down = history
     bool event(QEvent *e) override;               // keys with an accelerator are not typed
 private:
+    QShortcut *acceleratorFor(QKeyEvent *e) const;
     QStringList m_history;
     int m_pos = 0;
 };
 
-class QShortcut;
 class OutputArea;
 class PluginsDialog;
 class ConfigDialog;

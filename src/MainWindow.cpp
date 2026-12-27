@@ -84,6 +84,9 @@ void CommandLine::remember(const QString &command)
 
 void CommandLine::keyPressEvent(QKeyEvent *e)
 {
+    // Linux (Qt's xcb keyboard): its shortcut lookup never matches a keypad key (Qt::KeypadModifier), so a numpad key
+    // with a keypad command typed its digit (27 Dec, Arch). A key with an accelerator that got here was not fired: fire it.
+    if (QShortcut *s = acceleratorFor(e)) { emit s->activated(); return; }
     if (echoMode() == Normal && (e->key() == Qt::Key_Up || e->key() == Qt::Key_Down) && !m_history.isEmpty()) {
         m_pos = qBound(0, m_pos + (e->key() == Qt::Key_Up ? -1 : 1), int(m_history.size()));
         setText(m_pos < m_history.size() ? m_history[m_pos] : QString());
@@ -96,12 +99,16 @@ void CommandLine::keyPressEvent(QKeyEvent *e)
 // Accelerator on Numpad8 never fired. A key some accelerator uses is left to the accelerator.
 bool CommandLine::event(QEvent *e)
 {
-    if (e->type() == QEvent::ShortcutOverride) {
-        const QKeySequence seq(static_cast<QKeyEvent *>(e)->keyCombination());
-        for (const QShortcut *s : window()->findChildren<QShortcut *>())
-            if (s->key() == seq) return true;
-    }
+    if (e->type() == QEvent::ShortcutOverride && acceleratorFor(static_cast<QKeyEvent *>(e))) return true;
     return QLineEdit::event(e);
+}
+
+QShortcut *CommandLine::acceleratorFor(QKeyEvent *e) const
+{
+    const QKeySequence seq(e->keyCombination());
+    for (QShortcut *s : window()->findChildren<QShortcut *>())
+        if (s->isEnabled() && s->key() == seq) return s;
+    return nullptr;
 }
 
 // The font: the one picked in View > Font (window.ini [display]), else murmur.ini [display], else the world file's, else Menlo (macOS) or the

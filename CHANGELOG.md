@@ -3,6 +3,16 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.21.2 - 2026-12-28
+
+- Linux: the **keypad** did nothing: a numpad key with a keypad command just typed its digit or
+  sign. Qt's shortcut lookup on Linux never matches a keypad key; when a key with a command
+  reaches the input line unfired, the input line now runs the command itself. (Reported on
+  Arch; reproduced and checked on Ubuntu.)
+- **Configure > Macros** had no F1, Shift+F1, Ctrl+F1, F6 or Ctrl+F6, so macros on those keys
+  from a MUSHclient world file never ran. MUSHclient has had them since 3.44; in MUSHclient F1 is a
+  macro only with "F1 for macros" on, and Murmur has no F1 help, so here they always are.
+
 ## 0.21.1 - 2026-12-28
 
 - macOS: **Plugins > Add...** opened no file picker (nor did plugins' `utils.filepicker` or the
