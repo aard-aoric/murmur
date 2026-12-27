@@ -232,6 +232,16 @@ session 18 \
   --exec '\\\SetNormalColour(2, 0x112233) SetBoldColour(2, 0x445566) SetCustomColourText(1, 123) SetCustomColourBackground(1, 456) say("PALETTE", GetNormalColour(2), GetBoldColour(2), GetCustomColourText(1), GetCustomColourBackground(1))' \
   --exec '\\\local a = GetLogInput() SetLogInput(false) local b = GetLogInput() SetLogInput() local m0, r0 = GetMapping(), GetRemoveMapReverses() SetMapping() SetRemoveMapReverses(0) say("PROPS", a, b, GetLogInput(), GetLogNotes(), GetLogOutput(), m0, r0, GetMapping(), GetRemoveMapReverses())' \
   --exec '\\\DeleteOutput() say("DELOUT", GetLinesInBufferCount()) Note("AFTER DELOUT")'
+# Array* and Database* (0.20.0), as MUSHclient (Fiendish's methods_arrays.cpp / methods_database.cpp)
+session 19 --offline \
+  --exec '\\\function say(...) local t = {} for i = 1, select("#", ...) do t[i] = tostring((select(i, ...))) end io.stdout:write(table.concat(t, " "), "\n") io.stdout:flush() end' \
+  --exec '\\\local e = error_code say("ARR1", ArrayCreate("a"), ArrayCreate("a") == e.eArrayAlreadyExists, ArrayImport("a", "nick,blah,helen,aaaa", ","), ArraySet("a", "c", "c-value"), ArraySet("a", "c", "x") == e.eSetReplacingExistingValue, ArrayGet("a", "c"), ArrayGet("a", "nope"), ArrayGet("nope", "c"))' \
+  --exec '\\\local k, v = "k,has \\ in", " with,fish,and\\,chips " ArraySet("a", k, v) local x = ArrayExport("a", ",") ArrayCreate("b") say("ARR2", ArrayImport("b", x, ","), ArrayGet("b", k) == v, ArrayExport("b", ",") == x, ArrayGetFirstKey("a"), ArrayGetLastKey("a"), ArrayCount(), ArraySize("a"), ArrayKeyExists("a", "helen"), ArrayKeyExists("a", "jack"))' \
+  --exec '\\\local e = error_code say("ARR3", ArrayDeleteKey("a", "nick"), ArrayDeleteKey("a", "nick") == e.eKeyDoesNotExist, table.concat(ArrayListKeys("a"), "|"), ArrayList("a").helen, #ArrayListValues("a"), ArrayImport("a", "x,y,z") == e.eArrayNotEvenNumberOfValues, ArrayExport("a", "\\") == e.eBadDelimiter, ArrayExport("zz") == e.eArrayDoesNotExist, ArrayImport("a", {t1 = "v1", t2 = 5}), ArrayGet("a", "t2"), ArrayImport("a", {t1 = "again"}) == e.eImportedWithDuplicates)' \
+  --exec '\\\say("ARR4", ArrayClear("a"), ArraySize("a"), ArrayExport("a") == "", ArrayListKeys("a"), ArrayDelete("a"), ArrayExists("a"), table.concat(ArrayListAll(), ","), select("#", ArrayList("a")))' \
+  --exec '\\\say("DB1", DatabaseOpen("db", ":memory:"), DatabaseOpen("db", ":memory:"), DatabaseOpen("db", "other.db"), DatabaseExec("db", "create table t (id integer primary key, name text, score real, n); insert into t (name, score) values (\"a\", 1.5), (\"b\", 2)"), DatabaseChanges("db"), DatabaseTotalChanges("db"), DatabaseLastInsertRowid("db"), DatabaseExec("db", "not sql"), DatabaseError("db"):find("syntax error") ~= nil)' \
+  --exec '\\\say("DB2", DatabasePrepare("db", "select id, name, score, n from t order by id"), DatabasePrepare("db", "select 1"), DatabaseColumns("db"), table.concat(DatabaseColumnNames("db"), ","), DatabaseColumnName("db", 2), DatabaseColumnValue("db", 1), DatabaseColumnType("db", 1), DatabaseStep("db"), DatabaseColumnValue("db", 1), DatabaseColumnValue("db", 2), DatabaseColumnValue("db", 3), DatabaseColumnValue("db", 4), DatabaseColumnText("db", 3), DatabaseColumnType("db", 3), DatabaseColumnType("db", 4), DatabaseColumnType("db", 9), DatabaseColumnValues("db")[2], DatabaseError("db"))' \
+  --exec '\\\say("DB3", DatabaseStep("db"), DatabaseStep("db"), DatabaseError("db"), DatabaseInfo("db", 1), DatabaseInfo("db", 2), DatabaseInfo("db", 3), DatabaseInfo("db", 4), DatabaseReset("db"), DatabaseFinalize("db"), DatabaseFinalize("db"), DatabaseGetField("db", "select count(*) from t"), DatabaseGetField("db", "select name from t where id = 2"), table.concat(DatabaseList(), ","), DatabaseClose("db"), DatabaseClose("db"), DatabaseError("db"), DatabaseList())'
 # the plugin test (--check; the Plugins window's Test button): New...'s template, and a broken plugin
 sed -e 's/@NAME@/HelloX/g' -e 's/@COMMAND@/hx/g' -e 's/@ID@/dddddddddddddddddddddddd/' \
     -e 's/@PURPOSE@/Says hello/g' -e 's/@DATE@/2026-12-18 12:00:00/' src/templates/plugin.xml > "$T/HelloX.xml"
@@ -355,6 +365,14 @@ check "SetNoteColour (custom), SetNoteColourBack (RGB), NoteStyle / GetNoteStyle
 check "SetNormalColour / SetBoldColour / SetCustomColour{Text,Background}" 's18 "PALETTE 1122867 4478310 123 456"'
 check "Get/SetLog{Input,Notes,Output}, Get/SetMapping, Get/SetRemoveMapReverses" 's18 "PROPS false false true false true false true true false"'
 check "DeleteOutput: no question, output and line list empty" 's18 "DELOUT 0" && s18 "AFTER DELOUT" && ! grep -qxF "keep me" "$T/client18.out"'
+s19() { grep -qxF -- "$1" "$T/client19.out"; }
+check "ArrayCreate / ArrayImport / ArraySet / ArrayGet, codes as MUSHclient" 's19 "ARR1 0 true 0 0 true x nil nil"'
+check "ArrayExport escapes the delimiter and backslash; ArrayImport takes it back; first/last key; counts" 's19 "ARR2 0 true true c nick 2 4 true false"'
+check "ArrayDeleteKey, ArrayListKeys/Values, ArrayList, bad imports and delimiters, table import" 's19 "ARR3 0 true c|helen|k,has \\ in aaaa 3 true true true 0 5 true"'
+check "ArrayClear / ArrayDelete / ArrayExists / ArrayListAll" 's19 "ARR4 0 0 true nil 0 false b 0"'
+check "DatabaseOpen (same name twice, other file), DatabaseExec, changes, last rowid, errors" 's19 "DB1 0 0 -6 0 2 2 2 1 true"'
+check "DatabasePrepare / Step / column names, values, text and types" 's19 "DB2 0 -3 4 id,name,score,n name nil -5 100 1 a 1.5 nil 1.5 2 5 -7 a row ready"'
+check "Database step to the end, DatabaseInfo, Reset/Finalize, GetField, List, Close" 's19 "DB3 100 101 finished :memory: true false 4 0 0 -4 2 b db 0 -1 database id not found nil"'
 check "scroll bar dragged to the end with wrapped lines: at the end, not paused" 'grep -qxF "ENDPAUSED false" "$T/client15.out"'
 check "touch_scroll: new lines while the finger is down (full buffer) do not move the scrolled-back text" \
   'n=$(grep -a "^HELD " "$T/client12.out" | cut -d" " -f2); [ -n "$n" ] && [ "${n%.*}" -ge 50 ] && [ "${n%.*}" -le 70 ]'

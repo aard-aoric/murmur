@@ -146,6 +146,24 @@ Menus, settings, aliases and triggers, keys, plugins and testing a plugin: see [
   menu (scripts log with `OpenLog`; Configure > Logging has the rest).
 - r2382's synthetic input bar (a multi-line command box): the layout plugin says so at start and
   you keep the normal input line.
+- MUSHclient script functions not there yet (a plugin that calls one gets a Lua error):
+  - chat between clients (`Chat*`, `GetChatList`, ...);
+  - MUSHclient's own auto-mapper and speed walk helpers (`AddToMapper`, `EnableMapping`,
+    `GetMappingString`, `EvaluateSpeedwalk`, `ReverseSpeedwalk`, ...);
+  - UDP (`UdpSend`, `UdpListen`, ...), spell check (`SpellCheck*`), the info bar (`Info*`,
+    `ShowInfoBar`);
+  - several worlds and window placement (`GetWorld`, `Open`, `Activate`, `MoveMainWindow`,
+    `SetMainTitle`, `Transparency`, ...);
+  - smaller ones: `GetConnectDuration`, `GetReceivedBytes`, `GetSentBytes`, `GetHostName`,
+    `WorldAddress`, `WorldPort`, `GetCurrentValue`, `GetDefaultValue`, `PushCommand`,
+    `SelectCommand`, `DeleteCommandHistory`, `SetInputFont`, `SetOutputFont`, `PlaySoundMemory`,
+    `NoteColourRGB`, `NoteColourName`, `MapColour`, `FixupHTML`, `Metaphone`, `EditDistance`,
+    `GenerateName`, ...;
+  - in `utils`: `utf8sub`, `utf8encode`, `utf8decode`, `xmlread`, `info`, `functionlist`, ...;
+    and the `bc` (big number) library.
+
+  The full list of MUSHclient's functions is in Fiendish's
+  [`scripting/lua_methods.cpp`](https://github.com/fiendish/mushclient/blob/master/scripting/lua_methods.cpp).
 
 ## Development
 

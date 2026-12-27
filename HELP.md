@@ -219,6 +219,7 @@ list: for a load that lasts, use Add....
 | `src/LuaWindows.cpp` | `Window*`, options, sounds, logging, line info |
 | `src/LuaAsync.cpp` | `llthreads2` for the package's `async.lua` (background HTTP) |
 | `src/LuaRex.cpp` | the `rex` (PCRE) library |
+| `src/LuaData.cpp` | `Array*` (each plugin's own) and `Database*` (SQLite, shared by the world) |
 | `src/LuaUtil.*` | helpers shared by the Lua API files |
 | `src/WinCompat.*` | Windows functions plugins call through LuaJIT's `ffi.C` |
 | `src/MiniWindow.*` | one miniwindow (drawing), port of MUSHclient's CMiniWindow |

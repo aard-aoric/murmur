@@ -1260,6 +1260,7 @@ void LuaApi::install(lua_State *L, Plugin *p)
     installRex(L);
     installView(L);
     installAsync(L);
+    installData(L);
 
     // error_code.eOK = 0 ...; error_desc[0] = "No error" ...
     lua_newtable(L);

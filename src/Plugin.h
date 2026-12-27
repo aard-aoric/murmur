@@ -106,6 +106,7 @@ public:
     QVector<Matcher> triggers, aliases;   // sorted by sequence
     QVector<Timer> timers;
     QMap<QString, QByteArray> variables;
+    QMap<QByteArray, QMap<QByteArray, QByteArray>> arrays;   // ArrayCreate etc.: this plugin's, not saved
     QSet<QString> brokenCallbacks;   // OnPlugin... callbacks that raised an error
     // expand_variables: the pattern with @name filled in from the current variables (cached)
     const QRegularExpression &matcherRe(const Matcher &m);

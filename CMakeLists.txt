@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 # Murmur's version: here only (CHANGELOG.md headings and the git tags vX.Y.Z follow it)
-project(Murmur VERSION 0.19.0 LANGUAGES C CXX)
+project(Murmur VERSION 0.20.0 LANGUAGES C CXX)
 
 # LuaJIT's own makefile: macOS needs a deployment target, Linux position-independent code (the
 # executable is PIE there)
@@ -85,6 +85,7 @@ add_executable(Murmur MACOSX_BUNDLE
     src/LuaRex.cpp
     src/LuaView.cpp
     src/LuaAsync.cpp
+    src/LuaData.cpp
     src/WinCompat.cpp
     src/MiniWindow.cpp src/MiniWindow.h
     src/OutputArea.cpp src/OutputArea.h
