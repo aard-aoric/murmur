@@ -8,6 +8,9 @@ raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the
 - macOS: **Plugins > Add...** opened no file picker (nor did plugins' `utils.filepicker` or the
   automatic log file's Browse). The app had no bundle identifier, and without one macOS never
   shows its file panel; it is now `io.github.aard-aoric.murmur`.
+- macOS: closing a file picker or question opened from another of Murmur's windows (Cancel in
+  Plugins > Add...) left that window hidden behind the main window, as if it had closed too. It
+  now gets the keyboard back and stays in front.
 
 ## 0.21.0 - 2026-12-27
 

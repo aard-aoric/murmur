@@ -26,6 +26,7 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QPointer>
 #include <QSocketNotifier>
 #include <csignal>
 #include <cstdio>
@@ -61,6 +62,7 @@ static void quitOnStopSignals(QApplication &app)
 //   below the bottom edge, 20 Dec)
 // - when one of Murmur's windows closes and no window has the keyboard, the main window gets it back: without
 //   it Qt fires no key shortcuts (macros, keypad, plugins' Accelerator), though typing still works (20 Dec)
+// - a dialog opened from another of Murmur's windows (a file picker, a question) hands the keyboard back to that one
 class FitOnScreen : public QObject {
 public:
     using QObject::QObject;
@@ -78,12 +80,22 @@ public:
             }
         }
         if (event->type() == QEvent::Hide && w && w->isWindow() && !qobject_cast<MainWindow *>(w)
-            && (w->windowType() == Qt::Window || w->windowType() == Qt::Dialog))
-            QTimer::singleShot(0, [] {
+            && (w->windowType() == Qt::Window || w->windowType() == Qt::Dialog)) {
+            // A dialog opened from another of Murmur's windows gives the keyboard back to that window: on macOS the
+            // main window took it when a file picker closed, so Plugins > Add...'s Cancel left the Plugins window
+            // hidden behind it, as if closed too (28 Dec). Opened from the main window: the main window, as above.
+            QPointer<QWidget> opener = w->parentWidget() ? w->parentWidget()->window() : nullptr;
+            QTimer::singleShot(0, [opener] {
+                if (opener && opener->isVisible() && !qobject_cast<MainWindow *>(opener.data())) {
+                    opener->raise();
+                    opener->activateWindow();
+                    return;
+                }
                 if (QApplication::activeWindow()) return;
                 for (QWidget *top : QApplication::topLevelWidgets())
                     if (auto *main = qobject_cast<MainWindow *>(top); main && main->isVisible()) main->activateWindow();
             });
+        }
         return false;
     }
 };
