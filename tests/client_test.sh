@@ -194,6 +194,10 @@ session 13 --offline --type "wal one" --type "wal two" \
 # a swipe scrolls it and never presses it
 INI_EXTRA="[display]
 touch_scroll=on" session 14 --offline --drag 430,110,430,150,600,700 --drag 430,110,430,150,600
+# following new text, a scroll nobody made by hand does not pause: a plugin's scroll bar let go at the bottom set a
+# position a line short while lines came in fast, and the splitscreen opened (0.18.5, phone). New lines still follow.
+session 16 --offline --exec '\\\for i = 1, 300 do Note("line " .. i) end' \
+  --exec '\\\DoAfterSpecial(1, [[SetScroll(GetInfo(296) - 2 * GetInfo(212), true) for i = 1, 30 do Note("fast " .. i) end]], 12); DoAfterSpecial(2, [[Note("LOCKED " .. tostring(GetInfo(114)) .. " " .. tostring(GetInfo(296) >= (GetInfo(224) - 1) * GetInfo(212) - (GetInfo(293) - GetInfo(291))))]], 12)'
 # the scroll bar dragged to the end with wrapped lines is at the end (not paused): Qt's range counts more lines than
 # there are and puts the scroll bar back where the last line is at the bottom, short of the maximum (the splitscreen
 # stayed open). A small window, as a phone, and without aard_GMCP_handler: with either the old code got there anyway
@@ -301,6 +305,7 @@ check "GetCommandList: history newest first; RepeatLastCommand sends the last ag
   'grep -qxF "CMDLIST wal two|wal one 1" "$T/client13.out" && grep -qxF "REPEAT 0" "$T/client13.out" && [ "$(grep -c "^WORLDALIAS two" "$T/client13.out")" = 2 ] && grep -qxF "INPUT keep" "$T/client13.out"'
 check "touch_scroll: a held finger drags a spot that also scrolls (splitscreen bar), a swipe scrolls it" \
   '[ "$(grep -c "^PROBE hotspot down dw" "$T/client14.out")" = 1 ] && grep -q "^PROBE drag dw" "$T/client14.out" && grep -q "^PROBE hotspot up dw" "$T/client14.out" && grep -q "^PROBE wheel" "$T/client14.out"'
+check "following new text, a scroll not made by hand does not pause (the splitscreen stays shut), new lines follow" 'grep -qxF "LOCKED false true" "$T/client16.out"'
 check "scroll bar dragged to the end with wrapped lines: at the end, not paused" 'grep -qxF "ENDPAUSED false" "$T/client15.out"'
 check "touch_scroll: new lines while the finger is down (full buffer) do not move the scrolled-back text" \
   'n=$(grep -a "^HELD " "$T/client12.out" | cut -d" " -f2); [ -n "$n" ] && [ "${n%.*}" -ge 50 ] && [ "${n%.*}" -le 70 ]'

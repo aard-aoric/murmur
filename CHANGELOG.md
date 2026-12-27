@@ -3,6 +3,14 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.18.5 - 2026-12-27
+
+- Fix: while the output follows new text, only your own move (a finger or mouse button held, a
+  wheel turn, a key) can stop it. A scroll nobody made by hand that lands within a screen of the
+  end goes back to the end. With lines coming in fast, the output's scroll bar let go at the bottom
+  set a position a line short and the splitscreen opened. A script that scrolls further back
+  still pauses as before.
+
 ## 0.18.4 - 2026-12-27
 
 - Fix (`touch_scroll=on`): a finger pressed and held on the output (to keep it still) could

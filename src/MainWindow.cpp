@@ -42,6 +42,30 @@
 #include <QToolTip>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <QElapsedTimer>
+
+// The player moving the output by hand: a mouse button (a finger, over VNC) held anywhere in Murmur, or in the last half
+// second a wheel turn, a key press or a touch_scroll step (QScroller sends the text a release as soon as a finger
+// scrolls, so the button alone does not show it). Seen by every widget's events (an application filter), before they
+// are handled: a release counts as let go already. (0.18.5)
+class UserMoves : public QObject {
+public:
+    using QObject::QObject;
+    bool active() const { return m_buttons != Qt::NoButton || (m_last.isValid() && m_last.elapsed() < 500); }
+    bool eventFilter(QObject *, QEvent *e) override
+    {
+        switch (e->type()) {
+        case QEvent::MouseButtonPress: case QEvent::MouseButtonRelease: case QEvent::MouseMove:
+            m_buttons = static_cast<QMouseEvent *>(e)->buttons(); break;
+        case QEvent::Wheel: case QEvent::KeyPress: case QEvent::Scroll: m_last.restart(); break;
+        default: break;
+        }
+        return false;
+    }
+private:
+    Qt::MouseButtons m_buttons = Qt::NoButton;
+    QElapsedTimer m_last;
+};
 
 void CommandLine::remember(const QString &command)
 {
@@ -181,7 +205,18 @@ MainWindow::MainWindow(World *world) : m_world(world)
     });
     // As MUSHclient's auto pause: scrolled up = paused (new text does not move the view),
     // back at the bottom = running again. Plugins hear about every move (splitscreen).
-    connect(m_output->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
+    // 0.18.5 (user, phone): following new text, only the player's own move pauses. A move nobody made by hand that lands
+    // within a screen of the end goes back to the end: with lines coming in fast, the output's scroll bar (aard_layout)
+    // let go at the bottom set a position a line short (its own whole lines) and the splitscreen opened. A jump further
+    // back (a script scrolling to a line) is a move on purpose and pauses as before.
+    auto *userMoves = new UserMoves(this);
+    qApp->installEventFilter(userMoves);
+    connect(m_output->verticalScrollBar(), &QScrollBar::valueChanged, this, [this, userMoves](int value) {
+        const int rows = m_output->viewport()->height() / qMax(1, m_output->fontMetrics().lineSpacing());
+        if (!m_paused && !userMoves->active() && m_output->verticalScrollBar()->maximum() - value <= rows && !atEnd()) {
+            m_output->verticalScrollBar()->setValue(m_output->verticalScrollBar()->maximum());   // runs this again, at the end
+            return;
+        }
         m_paused = !atEnd();
         m_world->callAll("OnPluginDrawOutputWindow", {value + 1, value * outputFontHeight(), QByteArray()});
     });
@@ -498,6 +533,10 @@ bool MainWindow::atEnd() const
 {
     const QScrollBar *bar = m_output->verticalScrollBar();
     if (bar->value() >= bar->maximum()) return true;
+    // more than a screen back is never the end (0.18.5): right after a jump far back, before Qt lays out the lines now
+    // shown, the checks below took the bottom of the view for the last line
+    if (bar->maximum() - bar->value() > m_output->viewport()->height() / qMax(1, m_output->fontMetrics().lineSpacing()))
+        return false;
     QTextBlock last = m_output->document()->lastBlock();
     if (last.length() <= 1 && last.previous().isValid()) last = last.previous();   // the empty line new text goes on
     const int vh = m_output->viewport()->height();
