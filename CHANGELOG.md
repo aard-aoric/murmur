@@ -10,7 +10,8 @@ raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the
   shows its file panel; it is now `io.github.aard-aoric.murmur`.
 - macOS: closing a file picker or question opened from another of Murmur's windows (Cancel in
   Plugins > Add...) left that window hidden behind the main window, as if it had closed too. It
-  now gets the keyboard back and stays in front.
+  now gets the keyboard back and stays in front. The Add... and log file pickers open as a sheet
+  on their own window, so nothing flickers when they close.
 
 ## 0.21.0 - 2026-12-27
 

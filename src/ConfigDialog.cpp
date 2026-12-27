@@ -555,11 +555,15 @@ public:
         m_file = new QLineEdit;
         m_file->setPlaceholderText("empty = off, e.g. %Laardwolf %Y-%m-%d.txt");
         auto *browse = new QPushButton("Browse...");
-        connect(browse, &QPushButton::clicked, this, [this] {
-            const QString f = QFileDialog::getSaveFileName(this, "Automatic log file", m_world->appDir + "logs/",
-                                                           "Text files (*.txt);;All files (*)", nullptr,
-                                                           QFileDialog::DontConfirmOverwrite);
-            if (!f.isEmpty()) m_file->setText(f.startsWith(m_world->appDir) ? f.mid(m_world->appDir.size()) : f);
+        connect(browse, &QPushButton::clicked, this, [this] {   // a sheet on this window, as Plugins > Add...
+            auto *picker = new QFileDialog(this, "Automatic log file", m_world->appDir + "logs/", "Text files (*.txt);;All files (*)");
+            picker->setAcceptMode(QFileDialog::AcceptSave);
+            picker->setOption(QFileDialog::DontConfirmOverwrite);
+            picker->setAttribute(Qt::WA_DeleteOnClose);
+            connect(picker, &QFileDialog::fileSelected, this, [this](const QString &f) {
+                m_file->setText(f.startsWith(m_world->appDir) ? f.mid(m_world->appDir.size()) : f);
+            });
+            picker->open();
         });
         auto *fileRow = new QHBoxLayout;
         fileRow->addWidget(m_file, 1);

@@ -152,10 +152,15 @@ QString PluginsDialog::selectedId() const
     return on ? on->data(Qt::UserRole).toString() : QString();
 }
 
+// A sheet on this window (window-modal), not the application-modal getOpenFileName: on macOS that one's closing gave
+// the main window the keyboard first, and the Plugins window flickered behind it and back (28 Dec).
 void PluginsDialog::add()
 {
-    const QString path = QFileDialog::getOpenFileName(this, "Add plugin", m_world->pluginsDir, "Plugins (*.xml)");
-    if (!path.isEmpty()) addFile(path);
+    auto *picker = new QFileDialog(this, "Add plugin", m_world->pluginsDir, "Plugins (*.xml)");
+    picker->setFileMode(QFileDialog::ExistingFile);
+    picker->setAttribute(Qt::WA_DeleteOnClose);
+    connect(picker, &QFileDialog::fileSelected, this, &PluginsDialog::addFile);
+    picker->open();
 }
 
 void PluginsDialog::addFile(const QString &path)
