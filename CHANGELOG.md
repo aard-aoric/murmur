@@ -13,7 +13,7 @@ raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the
   `DatabaseStep`, `DatabaseColumnValue`, `DatabaseGetField`, ... 21 in all): SQLite by name, with
   MUSHclient's return codes. The `sqlite3` Lua library works as before. Whole numbers come back in
   full (MUSHclient cuts them to 32 bits).
-- README, Not supported yet: the MUSHclient script functions Murmur does not have yet, by group
+- [README, Not supported yet](README.md#not-supported-yet): the MUSHclient script functions Murmur does not have yet, by group
   (chat, the old auto-mapper, UDP, spell check, the info bar, several worlds, and smaller ones).
 
 ## 0.19.0 - 2026-12-27
