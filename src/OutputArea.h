@@ -17,6 +17,7 @@ public:
     QPlainTextEdit *text() const { return m_text; }
     QString showMenu(MiniWindow *w, int x, int y, const QString &items);
     const char *setBackgroundImage(const QString &file, int mode);   // "" removes it
+    bool hasRules = false;   // a NoteHr line is in the text: paintEvent draws the rules (none: no cost)
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -27,6 +28,7 @@ private:
     void relayout();                             // positions, text rectangle, overlay mask
     void layoutWindows(bool underneath);
     void paintWindows(QPainter &p, bool underneath);
+    void paintRules(QPainter &p);   // NoteHr lines, under the (see-through) text
     // mouse, from the overlay (positions are output-area coordinates)
     void mouseMoved(QPoint pos, Qt::KeyboardModifiers mods);
     void mousePressed(QPoint pos, Qt::MouseButton button, Qt::KeyboardModifiers mods, bool doubleClick);

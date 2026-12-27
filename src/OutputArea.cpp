@@ -7,6 +7,7 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QTextBlock>
 #include <QToolTip>
 #include <algorithm>
 #include <list>
@@ -165,6 +166,21 @@ void OutputArea::paintWindows(QPainter &p, bool underneath)
     }
 }
 
+// Blocks MainWindow::rule marked (QPlainTextEdit does not draw Qt's own horizontal ruler): a grey line
+// across the text's middle, as MUSHclient's NoteHr. Only the blocks in view are looked at.
+void OutputArea::paintRules(QPainter &p)
+{
+    QWidget *vp = m_text->viewport();
+    p.setPen(QColor(128, 128, 128));
+    for (QTextBlock b = m_text->cursorForPosition(QPoint(0, 0)).block(); b.isValid(); b = b.next()) {
+        const QRect r = m_text->cursorRect(QTextCursor(b));
+        if (r.top() > vp->height()) break;
+        if (!b.blockFormat().hasProperty(QTextFormat::BlockTrailingHorizontalRulerWidth)) continue;
+        const QPoint left = vp->mapTo(this, QPoint(0, r.center().y()));
+        p.drawLine(left.x() + 2, left.y(), left.x() + vp->width() - 3, left.y());
+    }
+}
+
 // Background, the windows under the text, and the text rectangle's border / outside fill.
 void OutputArea::paintEvent(QPaintEvent *)
 {
@@ -183,6 +199,7 @@ void OutputArea::paintEvent(QPaintEvent *)
         for (const QRect &r : outside) p.fillRect(r, fromBgr(t.outsideColour));
     }
     paintWindows(p, true);
+    if (hasRules) paintRules(p);
     if (t.borderWidth > 0) {
         p.setPen(QPen(fromBgr(t.borderColour), t.borderWidth));
         p.setBrush(Qt::NoBrush);

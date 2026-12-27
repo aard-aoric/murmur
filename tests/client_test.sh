@@ -211,6 +211,27 @@ session 17 --offline --exec '\\\for i = 1, 300 do Note("line " .. i) end functio
 # stayed open). A small window, as a phone, and without aard_GMCP_handler: with either the old code got there anyway
 PLUGINS="$PWD/tests/plugins/Test_Probe.XML" SIZE=600x400 session 15 --offline --exec '\\\for i = 1, 600 do Note(string.rep("word ", 40) .. i) end; SetScroll(0, true); DoAfterSpecial(2.5, [[Note("ENDPAUSED " .. tostring(GetInfo(114)))]], 12)' \
   --drag 590,35,590,900,600
+# (results to stdout with say(): DeleteOutput at the end empties the output, which is printed at quit)
+# MUSHclient functions added in 0.19.0: wildcards and item getters, the plugin-option getters, the command queue and the
+# send variants, line deletion, NoteHr, the note colour and logging properties, Hash (SHA-0), MtRand, StripANSI, ...
+session 18 \
+  --exec '\\\function say(...) local t = {} for i = 1, select("#", ...) do t[i] = tostring((select(i, ...))) end io.stdout:write(table.concat(t, " "), "\n") io.stdout:flush() end' \
+  --exec '\\\AddTriggerEx("wt1", "^WILD (\\w+) (?<two>\\w+)$", "", 33, -1, 0, "", "", 0, 100) Simulate("WILD alpha beta\n") AddAlias("wa1", "wa *", "", 1, "") Execute("wa xyz") say("WILDCARD", GetTriggerWildcard("wt1", "1"), GetTriggerWildcard("wt1", "two"), "[" .. GetTriggerWildcard("wt1", "9") .. "]", GetTriggerWildcard("nope", "1"), GetAliasWildcard("wa1", "1"))' \
+  --exec '\\\local r, m, s, f, c, w, snd, sc = GetTrigger("wt1") local ar, am, as, ap, af = GetAlias("wa1") AddTimer("tm1", 0, 1, 30, "x", 5, "") local tr, th, tm, ts, tx, tf = GetTimer("tm1") say("GETITEMS", r, f, c, w, m == "^WILD (\\w+) (?<two>\\w+)$", ar, am, af, tr, th, tm, ts, tx, tf, GetTrigger("nope") == error_code.eTriggerNotFound, GetTimer("nope") == error_code.eTimerNotFound)' \
+  --exec '\\\local P = "aaaaaaaaaaaaaaaaaaaaaaaa" say("PLUGINOPT", GetPluginTriggerOption(P, "cutgag", "omit_from_output"), GetPluginAliasOption(P, "npal", "send_to"), GetPluginTimerOption(P, "tick", "second"), GetPluginTimerInfo(P, "tick", 3), GetPluginVariableList(P).count ~= nil, GetPluginVariableList("") .wv, GetPluginTriggerOption("nope", "x", "y"), select("#", GetPluginVariableList("nope")))' \
+  --exec '\\\SetSpeedWalkDelay(300) Queue("d1") Queue("d2") say("DISCARD", DiscardQueue(), GetQueue())' \
+  --exec '\\\Queue("q1") Queue("q2", false) Send("s3") say("QUEUE", GetSpeedWalkDelay(), table.concat(GetQueue(), ",")) SendImmediate("imm1") DoAfterSpecial(1.5, [[say("QUEUEDONE", GetQueue()) SetSpeedWalkDelay(0) Queue("q0") SendPush("pushed") SendSpecial("special", false, false, false, true) say("PUSH", table.concat(GetCommandList(2), ","))]], 12)' \
+  --exec '\\\Simulate("recent one\nrecent two\n") say("RECENT", (GetRecentLines(2):gsub("\n", "|")))' \
+  --exec '\\\Note("keep me") Note("del one") Note("del two") local n, r = GetLinesInBufferCount(), GetInfo(224) DeleteLines(2) local found = false for i = 1, GetLinesInBufferCount() do if GetLineInfo(i, 1) == "del one" then found = true end end say("DELLINES", n - GetLinesInBufferCount(), r - GetInfo(224), found)' \
+  --exec '\\\Tell("before rule") NoteHr() Note("after rule") local at for i = 1, GetLinesInBufferCount() do if GetLineInfo(i, 1) == "before rule" then at = i end end say("NOTEHR", at and GetLineInfo(at + 1, 1) == "", at and GetLineInfo(at + 1, 4), at and GetLineInfo(at + 2, 1))' \
+  --exec '\\\say("HASH", Hash("This Mud is running on the Dawn Codebase")) MtSrand(4357) local a = MtRand() MtSrand(4357) local b = MtRand() MtSrand({1, 2, 3}) local c = MtRand() say("MT", a == b, a >= 0 and a < 1, c ~= a, c >= 0 and c < 1)' \
+  --exec '\\\say("STRIP", StripANSI("\27[1;31mred\27[0m plain"), "ERRDESC", ErrorDesc(0), ErrorDesc(12345), ErrorDesc(30005) == error_desc[30005])' \
+  --exec '\\\say("ADJUST", AdjustColour(0, 1), AdjustColour(255, 9), AdjustColour(0x808080, 2) > 0x808080, AdjustColour(0x808080, 3) < 0x808080, AdjustColour(0x0000FF, 4) ~= 0x0000FF)' \
+  --exec '\\\local x = ExportXML(0, "wt1") DeleteTrigger("wt1") local n = ImportXML(x) say("EXPORT", x:find("<triggers>", 1, true) ~= nil, n, IsTrigger("wt1"), ExportXML(4, "WV"):find("from the world file", 1, true) ~= nil, ExportXML(0, "nope") == "", ExportXML(9, "x") == "")' \
+  --exec '\\\SetNoteColour(3) local a, b, c = GetNoteColour(), GetNoteColourFore() == GetCustomColourText(3), GetNoteColourBack() SetNoteColourBack(255) NoteStyle(3) say("NOTECOLOUR", a, b, c, GetNoteColour(), GetNoteColourBack(), GetNoteStyle())' \
+  --exec '\\\SetNormalColour(2, 0x112233) SetBoldColour(2, 0x445566) SetCustomColourText(1, 123) SetCustomColourBackground(1, 456) say("PALETTE", GetNormalColour(2), GetBoldColour(2), GetCustomColourText(1), GetCustomColourBackground(1))' \
+  --exec '\\\local a = GetLogInput() SetLogInput(false) local b = GetLogInput() SetLogInput() local m0, r0 = GetMapping(), GetRemoveMapReverses() SetMapping() SetRemoveMapReverses(0) say("PROPS", a, b, GetLogInput(), GetLogNotes(), GetLogOutput(), m0, r0, GetMapping(), GetRemoveMapReverses())' \
+  --exec '\\\DeleteOutput() say("DELOUT", GetLinesInBufferCount()) Note("AFTER DELOUT")'
 # the plugin test (--check; the Plugins window's Test button): New...'s template, and a broken plugin
 sed -e 's/@NAME@/HelloX/g' -e 's/@COMMAND@/hx/g' -e 's/@ID@/dddddddddddddddddddddddd/' \
     -e 's/@PURPOSE@/Says hello/g' -e 's/@DATE@/2026-12-18 12:00:00/' src/templates/plugin.xml > "$T/HelloX.xml"
@@ -315,6 +336,25 @@ check "touch_scroll: a held finger drags a spot that also scrolls (splitscreen b
   '[ "$(grep -c "^PROBE hotspot down dw" "$T/client14.out")" = 1 ] && grep -q "^PROBE drag dw" "$T/client14.out" && grep -q "^PROBE hotspot up dw" "$T/client14.out" && grep -q "^PROBE wheel" "$T/client14.out"'
 check "following new text, a scroll not made by hand does not pause (the splitscreen stays shut), new lines follow" 'grep -qxF "LOCKED false true" "$T/client16.out"'
 check "the end as a clip: a drag let go in the scroll bar's last 32 px goes to the end; further back stays; a tap never snaps" 'grep -qxF "SNAPNEAR false" "$T/client17.out" && grep -qxF "SNAPFAR true" "$T/client17.out" && grep -qxF "SNAPTAP true" "$T/client17.out"'
+s18() { grep -qxF -- "$1" "$T/client18.out"; }
+check "GetTriggerWildcard / GetAliasWildcard: by number and name, '' when missing, nil for no item" 's18 "WILDCARD alpha beta [] nil xyz"'
+check "GetTrigger / GetAlias / GetTimer: code and fields" 's18 "GETITEMS 0 33 -1 0 true 0 wa * 1 0 0 1 30 x 5 true true"'
+check "GetPlugin{Trigger,Alias,Timer}Option, GetPluginTimerInfo, GetPluginVariableList" 's18 "PLUGINOPT 1 5 1 1 true from the world file nil 0"'
+check "DiscardQueue empties the queue (nothing sent)" 's18 "DISCARD 2 nil" && ! grep -q "\"d[12]\"" "$T/mud18.json"'
+check "Queue + speed walk delay: queued, Send waits behind it, SendImmediate jumps it" 's18 "QUEUE 300 q1,q2,s3" && s18 "QUEUEDONE nil" && python3 -I -c "import json,sys; l=json.load(open(sys.argv[1]))[\"lines\"]; i=[l.index(x) for x in [\"imm1\",\"q1\",\"q2\",\"s3\",\"q0\",\"pushed\",\"special\"]]; sys.exit(i!=sorted(i))" "$T/mud18.json"'
+check "SendPush / SendSpecial(history) go into the command history" 's18 "PUSH special,pushed"'
+check "GetRecentLines: the last MUD lines" 's18 "RECENT recent one|recent two"'
+check "DeleteLines: the newest lines go, from the list and the screen" 's18 "DELLINES 2 2 false"'
+check "NoteHr: a line of its own between the notes" 's18 "NOTEHR true true after rule"'
+check "Hash is MUSHclient's SHA-0 (its help example)" 's18 "HASH c6a948fc8e81baa172a15aa534409b7654861a33"'
+check "MtSrand / MtRand: same seed, same number; table seeds" 's18 "MT true true true true"'
+check "StripANSI, ErrorDesc" 's18 "STRIP red plain ERRDESC No error 12345 true"'
+check "AdjustColour: invert, unknown method, lighter, darker, less colour" 's18 "ADJUST 16777215 255 true true true"'
+check "ExportXML round trip through ImportXML; variable; nothing for unknown" 's18 "EXPORT true 1 0 true true true"'
+check "SetNoteColour (custom), SetNoteColourBack (RGB), NoteStyle / GetNoteStyle" 's18 "NOTECOLOUR 3 true 0 -1 255 3"'
+check "SetNormalColour / SetBoldColour / SetCustomColour{Text,Background}" 's18 "PALETTE 1122867 4478310 123 456"'
+check "Get/SetLog{Input,Notes,Output}, Get/SetMapping, Get/SetRemoveMapReverses" 's18 "PROPS false false true false true false true true false"'
+check "DeleteOutput: no question, output and line list empty" 's18 "DELOUT 0" && s18 "AFTER DELOUT" && ! grep -qxF "keep me" "$T/client18.out"'
 check "scroll bar dragged to the end with wrapped lines: at the end, not paused" 'grep -qxF "ENDPAUSED false" "$T/client15.out"'
 check "touch_scroll: new lines while the finger is down (full buffer) do not move the scrolled-back text" \
   'n=$(grep -a "^HELD " "$T/client12.out" | cut -d" " -f2); [ -n "$n" ] && [ "${n%.*}" -ge 50 ] && [ "${n%.*}" -le 70 ]'

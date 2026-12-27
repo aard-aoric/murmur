@@ -28,6 +28,7 @@ struct Matcher {
     bool expandVariables = false;   // @name in match and send: the plugin's variable (MUSHclient)
     bool menu = false;              // an alias listed in the output's right-click menu (MUSHclient: Ctrl+click)
     QXmlStreamAttributes xml;       // as read: the world file keeps the ones Murmur does not use (colours, sounds)
+    QRegularExpressionMatch lastMatch;   // its last match (GetTriggerWildcard / GetAliasWildcard)
     bool compile();   // builds re from match / regexp / ignoreCase; false if the pattern is bad
 };
 

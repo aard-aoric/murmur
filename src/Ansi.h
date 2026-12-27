@@ -21,6 +21,7 @@ public:
     Style current() const;
 
     static QColor paletteColour(int index);  // 0-255
+    static void setPaletteColour(int index, const QColor &c);   // 0-15 (normal 0-7, bold 8-15); new text only
     static QColor defaultForeground() { return paletteColour(7); }
 
 private:

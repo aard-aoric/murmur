@@ -51,12 +51,21 @@ World::World(QObject *parent) : QObject(parent), m_worldScript(std::make_unique<
     });
     connect(&m_telnet, &Telnet::disconnected, this, [this] {
         if (m_serverEcho) { m_serverEcho = false; emit serverEcho(false); }
+        discardQueue();
         warn("Disconnected");
         emit connectionChanged(false);
         callAll("OnPluginDisconnect", {});
     });
     connect(&m_timerTick, &QTimer::timeout, this, qOverload<>(&World::checkTimers));
     m_timerTick.start(100);
+    connect(&m_queueTimer, &QTimer::timeout, this, [this] {   // the command queue: one line per speed walk delay
+        if (m_queue.empty() || !isConnected()) { discardQueue(); return; }
+        const Queued q = m_queue.front();
+        m_queue.pop_front();
+        sendNow(q.line, q.echo);
+        if (m_queue.empty()) m_queueTimer.stop();
+        else m_queueTimer.setInterval(qMax(1, speedWalkDelay()));
+    });
     connect(&m_pluginTick, &QTimer::timeout, this, [this] { callAll("OnPluginTick", {}); });
     m_pluginTick.start(40);
 }
@@ -387,6 +396,30 @@ static void writeTimer(QXmlStreamWriter &xml, const Timer &t)
     w.write(xml, "timer", t.send);
 }
 
+static void writeVariable(QXmlStreamWriter &xml, const QString &name, const QByteArray &value)
+{
+    xml.writeStartElement("variable");
+    xml.writeAttribute("name", name);
+    xml.writeCharacters(QString::fromUtf8(value));
+    xml.writeEndElement();
+}
+
+static void writeMacro(QXmlStreamWriter &xml, const World::Macro &m)
+{
+    ItemWriter w({});
+    w.set("name", m.name);
+    w.set("type", m.type);
+    w.write(xml, "macro", m.send);
+}
+
+static void writeKey(QXmlStreamWriter &xml, const QString &key, const QString &send)
+{
+    xml.writeStartElement("key");
+    xml.writeAttribute("name", key);
+    if (!send.isEmpty()) xml.writeTextElement("send", send);
+    xml.writeEndElement();
+}
+
 // The world file's encoding is iso-8859-1: other characters as &#N; (whole code points: an emoji is one, not two halves)
 static QString asciiXml(const QString &text)
 {
@@ -423,31 +456,62 @@ QMap<QString, QString> World::worldItems() const
     section("timers", [w](QXmlStreamWriter &xml) { for (const Timer &t : w->timers) if (!t.temporary) writeTimer(xml, t); });
     if (!keypad.isEmpty())   // all 30 keys, empty ones too, as MUSHclient writes them
         section("keypad", [this](QXmlStreamWriter &xml) {
-            for (const QString &key : keypadKeys()) {
-                xml.writeStartElement("key");
-                xml.writeAttribute("name", key);
-                if (!keypad.value(key).isEmpty()) xml.writeTextElement("send", keypad.value(key));
-                xml.writeEndElement();
-            }
+            for (const QString &key : keypadKeys()) writeKey(xml, key, keypad.value(key));
         });
     if (!macros.isEmpty())
         section("macros", [this](QXmlStreamWriter &xml) {
-            for (const Macro &m : macros) {
-                ItemWriter w({});
-                w.set("name", m.name);
-                w.set("type", m.type);
-                w.write(xml, "macro", m.send);
-            }
+            for (const Macro &m : macros) writeMacro(xml, m);
         });
     section("variables", [w](QXmlStreamWriter &xml) {
-        for (auto it = w->variables.cbegin(); it != w->variables.cend(); ++it) {
-            xml.writeStartElement("variable");
-            xml.writeAttribute("name", it.key());
-            xml.writeCharacters(QString::fromUtf8(it.value()));
-            xml.writeEndElement();
-        }
+        for (auto it = w->variables.cbegin(); it != w->variables.cend(); ++it) writeVariable(xml, it.key(), it.value());
     });
     return out;
+}
+
+// As MUSHclient's ExportXML: <triggers><trigger .../></triggers> etc., for ImportXML.
+QString World::exportXml(const Plugin *p, int type, const QString &name) const
+{
+    static const char *kSection[] = {"triggers", "aliases", "timers", "macros", "variables", "keypad"};
+    if (!p || type < 0 || type > 5) return QString();
+    std::function<void(QXmlStreamWriter &)> item;
+    if (type == 0 || type == 1) {
+        const int i = type == 0 ? p->findTrigger(name) : p->findAlias(name);
+        if (i < 0) return QString();
+        const Matcher m = (type == 0 ? p->triggers : p->aliases)[i];
+        item = [m, type](QXmlStreamWriter &xml) { writeMatcher(xml, m, type == 0 ? "trigger" : "alias"); };
+    } else if (type == 2) {
+        const int i = p->findTimer(name);
+        if (i < 0) return QString();
+        const Timer t = p->timers[i];
+        item = [t](QXmlStreamWriter &xml) { writeTimer(xml, t); };
+    } else if (type == 3) {
+        const auto it = std::find_if(macros.cbegin(), macros.cend(),
+                                     [&](const Macro &m) { return m.name.compare(name, Qt::CaseInsensitive) == 0; });
+        if (it == macros.cend()) return QString();
+        const Macro m = *it;
+        item = [m](QXmlStreamWriter &xml) { writeMacro(xml, m); };
+    } else if (type == 4) {
+        QString key;
+        for (auto v = p->variables.cbegin(); v != p->variables.cend(); ++v)
+            if (v.key().compare(name, Qt::CaseInsensitive) == 0) key = v.key();
+        if (key.isEmpty()) return QString();
+        const QByteArray value = p->variables.value(key);
+        item = [key, value](QXmlStreamWriter &xml) { writeVariable(xml, key, value); };
+    } else {
+        QString key;
+        for (const QString &k : keypadKeys()) if (k.compare(name, Qt::CaseInsensitive) == 0) key = k;
+        if (key.isEmpty()) return QString();
+        const QString send = keypad.value(key);
+        item = [key, send](QXmlStreamWriter &xml) { writeKey(xml, key, send); };
+    }
+    QString text;
+    QXmlStreamWriter xml(&text);
+    xml.setAutoFormatting(true);
+    xml.setAutoFormattingIndent(2);
+    xml.writeStartElement(kSection[type]);
+    item(xml);
+    xml.writeEndElement();
+    return text + "\n";
 }
 
 // The inside of <name ...>...</name> in a world file replaced (its opening tag kept); added before
@@ -822,6 +886,46 @@ void World::noteEnd()
     finishNoteLine();
 }
 
+// As MUSHclient: a Tell before it keeps its own line; the rule is an empty note line of its own.
+void World::noteHr()
+{
+    if (m_lineIsNote && m_lineOpen) finishNoteLine();
+    noteRun(QString(), noteColour());   // starts a note line (and cuts an arriving MUD line, as a note does)
+    emit outputRule();
+    noteEnd();
+}
+
+void World::setNoteColourIndex(int n)
+{
+    if (n < 0 || n > 16) return;
+    m_noteColour = n ? customText[n - 1] : AnsiParser::defaultForeground();
+    m_noteBack = n ? customBack[n - 1] : QColor();
+    m_noteColourIndex = n;
+}
+
+// MUSHclient keeps the recent MUD lines for multi-line triggers; ours are the line list's MUD lines.
+QString World::recentLines(int count) const
+{
+    QStringList out;
+    for (auto it = lines.rbegin(); it != lines.rend() && out.size() < count; ++it)
+        if (!it->note && !it->input) out.prepend(it->text);
+    return out.join('\n');
+}
+
+void World::deleteLines(int count)
+{
+    count = qMin(count, int(lines.size()));
+    if (count <= 0) return;
+    lines.erase(lines.end() - count, lines.end());
+    if (view) view->deleteLastLines(count);
+}
+
+void World::deleteOutput()
+{
+    lines.clear();
+    if (view) view->deleteOutput();
+}
+
 // The note line ends first, then it is recorded: callbacks that run for it (OnPluginScreendraw)
 // must see it once, as a finished line, not again as the unfinished last one.
 void World::finishNoteLine()
@@ -930,10 +1034,13 @@ bool World::runMatchers(bool aliases, const QString &text, bool *omit, const QVa
             if (!match.hasMatch()) continue;
             matched = true;
             if (omit && m.omitFromOutput) *omit = true;
-            if (m.oneShot) {   // gone before it runs, so it cannot fire twice
+            {
                 auto &live = aliases ? p->aliases : p->triggers;
                 const int idx = aliases ? p->findAlias(m.name) : p->findTrigger(m.name);
-                if (idx >= 0) live.removeAt(idx);
+                if (idx >= 0) {
+                    if (m.oneShot) live.removeAt(idx);   // gone before it runs, so it cannot fire twice
+                    else live[idx].lastMatch = match;
+                }
             }
             // as MUSHclient: an unlabelled item is shown by its pattern (its name here is made up: "*alias12")
             traceOut(p, QString("Matched %1 %2").arg(aliases ? "alias" : "trigger",
@@ -1023,7 +1130,9 @@ QStringList World::testAlias(const QString &command)
 void World::sendTo(Plugin *p, int where, const QString &text, const QString &what, const QString &variable)
 {
     switch (where) {
-    case 0: case 8: case 13: send(text.toUtf8(), false); break;   // world, queue, immediate
+    case 0: send(text.toUtf8(), false); break;                    // world
+    case 8: send(text.toUtf8(), false, true); break;              // command queue
+    case 13: sendImmediate(text.toUtf8(), false); break;          // world (immediate)
     case 1: emit commandText(text); break;                        // command window
     case 2: noteRun(text, noteColour()); noteEnd(); break;        // output
     case 4: if (view) view->newNotepad(what, true)->write(text + "\r\n", false); break;   // new notepad
@@ -1108,39 +1217,76 @@ void World::checkTimers(Plugin *p, qint64 now)
 // As MUSHclient (DoSendMsg): every plugin's OnPluginSend may refuse the line (returns false),
 // then it goes out, then OnPluginSent. Sends from inside OnPluginSent are dropped; sends from
 // inside OnPluginSend skip that hook.
-void World::send(const QByteArray &text, bool echo)
+void World::send(const QByteArray &text, bool echo, bool queue)
 {
     if (m_inSent || !isConnected()) return;   // offline: scripts sending fail quietly
+    const int delay = speedWalkDelay();
     for (const QByteArray &line : text.split('\n')) {
-        if (!m_inSend) {
-            m_inSend = true;
-            bool allowed = true;
-            for (size_t i = 0; i < m_plugins.size(); ++i) {
-                QVariantList r;
-                if (m_plugins[i]->call("OnPluginSend", {line}, &r) && !r.isEmpty()
-                    && r[0].typeId() == QMetaType::Bool && !r[0].toBool())
-                    allowed = false;
-            }
-            m_inSend = false;
-            if (!allowed) continue;
-            if (!isConnected()) return;   // a callback may have disconnected
+        if (delay > 0 && (queue || !m_queue.empty())) {
+            m_queue.push_back({line, echo});
+            if (!m_queueTimer.isActive()) m_queueTimer.start(delay);
+        } else {
+            sendNow(line, echo);
         }
-        m_telnet.sendLine(line);
-        if (echo && echoInput && !m_serverEcho) {
-            emit outputRun(QString::fromUtf8(line), Style{QColor(255, 255, 128), QColor()});
-            addLine(QString::fromUtf8(line), false, true);
-            emit outputNewline();
-            m_lineOpen = false;
-            m_lineIsNote = false;
-            m_mudLine.clear();          // a prompt ended by our echo is not a trigger line
-            m_mudStyles.clear();
-            if (m_mudLineStarted) emit mudLineDone(m_mudLineNumber, false);
-            m_mudLineStarted = false;
-        }
-        m_inSent = true;
-        callAll("OnPluginSent", {line});
-        m_inSent = false;
+        if (!isConnected()) return;   // a callback may have disconnected
     }
+}
+
+void World::sendImmediate(const QByteArray &text, bool echo)
+{
+    if (m_inSent || !isConnected()) return;
+    for (const QByteArray &line : text.split('\n')) {
+        sendNow(line, echo);
+        if (!isConnected()) return;
+    }
+}
+
+QStringList World::queuedCommands() const
+{
+    QStringList out;
+    for (const Queued &q : m_queue) out << QString::fromUtf8(q.line);
+    return out;
+}
+
+int World::discardQueue()
+{
+    const int n = int(m_queue.size());
+    m_queue.clear();
+    m_queueTimer.stop();
+    return n;
+}
+
+void World::sendNow(const QByteArray &line, bool echo)
+{
+    if (m_inSent || !isConnected()) return;
+    if (!m_inSend) {
+        m_inSend = true;
+        bool allowed = true;
+        for (size_t i = 0; i < m_plugins.size(); ++i) {
+            QVariantList r;
+            if (m_plugins[i]->call("OnPluginSend", {line}, &r) && !r.isEmpty()
+                && r[0].typeId() == QMetaType::Bool && !r[0].toBool())
+                allowed = false;
+        }
+        m_inSend = false;
+        if (!allowed) return;
+        if (!isConnected()) return;   // a callback may have disconnected
+    }
+    m_telnet.sendLine(line);
+    if (echo && echoInput && !m_serverEcho) {
+        emit outputRun(QString::fromUtf8(line), Style{QColor(255, 255, 128), QColor()});
+        addLine(QString::fromUtf8(line), false, true);
+        emit outputNewline();
+        m_lineOpen = false;
+        m_lineIsNote = false;
+        m_mudLine.clear();          // a prompt ended by our echo is not a trigger line
+        m_mudStyles.clear();
+        if (m_mudLineStarted) emit mudLineDone(m_mudLineNumber, false);
+        m_mudLineStarted = false;
+    }
+    m_inSent = true;
+    callAll("OnPluginSent", {line});
+    m_inSent = false;
 }
 
 // As MUSHclient (CSendView): a typed line (not Execute) goes through every plugin's

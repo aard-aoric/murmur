@@ -50,6 +50,9 @@ public:
     Notepad *newNotepad(const QString &title, bool activate) override;
     void applyWorldKeys() override;
     void applyOutputLines() override;
+    void deleteLastLines(int count) override;
+    void deleteOutput() override;
+    void addToHistory(const QString &command) override { m_input->remember(command); }
     Selection outputSelection() const override;
     void setOutputSelection(const Selection &s) override;
     int scrollPosition() const override;
@@ -71,7 +74,8 @@ protected:
 private:
     void appendRun(const QString &text, const Style &style);
     void newline();
-    void clearOutput();
+    void rule();          // NoteHr: the last (empty) line drawn as a horizontal rule
+    void clearOutput();   // asks first (Display > Clear Output Buffer)
     void sendTyped(const QString &typed, bool fromInput);
     bool atEnd() const;
     void mudLineDone(long line, bool omit);

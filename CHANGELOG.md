@@ -3,6 +3,27 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.19.0 - 2026-12-27
+
+- More of MUSHclient's script functions, checked against Fiendish's MUSHclient fork:
+  - Triggers, aliases and timers: `GetTriggerWildcard`, `GetAliasWildcard`, `GetTrigger`, `GetAlias`,
+    `GetTimer`, `GetPluginTriggerOption`, `GetPluginAliasOption`, `GetPluginTimerOption`,
+    `GetPluginTimerInfo`, `GetPluginVariableList`.
+  - Sending: a command queue (`Queue`, `DiscardQueue`, `GetQueue`, `Get/SetSpeedWalkDelay`, send-to
+    "command queue"), `SendImmediate`, `SendPush`, `SendSpecial`. With a speed walk delay, queued
+    commands go out one per delay and other sends wait behind them, as in MUSHclient.
+  - Output: `GetRecentLines`, `DeleteLines`, `DeleteOutput`, `NoteHr` (a horizontal rule),
+    `GetNoteStyle`.
+  - Colours: `AdjustColour`, `Get/SetNoteColour`, `Get/SetNoteColourBack`, `SetNormalColour`,
+    `SetBoldColour`, `SetCustomColourText`, `SetCustomColourBackground`.
+  - Logging switches: `Get/SetLogInput`, `Get/SetLogNotes`, `Get/SetLogOutput`.
+  - Utilities: `Hash` (MUSHclient's SHA-0), `MtRand`, `MtSrand`, `StripANSI`, `ErrorDesc`,
+    `ExportXML`.
+  - `Get/SetMapping` and `Get/SetRemoveMapReverses` keep their setting only: Murmur has no
+    MUSHclient auto-mapper.
+- `DeleteLines` keeps an unfinished line (a prompt) where it is; MUSHclient counts it as one of the
+  lines. `NoteStyle` is kept for `GetNoteStyle` but notes are not drawn bold or underlined yet.
+
 ## 0.18.7 - 2026-12-27
 
 - Fix for 0.18.6: the end's clip zone is sized for a finger. Letting go of the scroll bar anywhere

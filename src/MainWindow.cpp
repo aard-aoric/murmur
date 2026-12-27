@@ -246,6 +246,7 @@ MainWindow::MainWindow(World *world) : m_world(world)
     connect(m_output, &QPlainTextEdit::selectionChanged, this, [this] { m_world->callAll("OnPluginSelectionChanged", {}); });
     connect(world, &World::outputRun, this, &MainWindow::appendRun);
     connect(world, &World::outputNewline, this, &MainWindow::newline);
+    connect(world, &World::outputRule, this, &MainWindow::rule);
     connect(world, &World::mudLineBegin, this, [this](long line) { m_lines[line].append(LineRange{endPosition(), -1}); });
     connect(world, &World::mudLineEnd, this, [this](long line) {
         if (m_lines.contains(line) && !m_lines[line].isEmpty()) m_lines[line].last().end = endPosition();
@@ -654,10 +655,48 @@ void MainWindow::clearOutput()
         std::fflush(stdout);
     } else if (QMessageBox::question(this, "Murmur", question, QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
         return;
+    m_world->deleteOutput();
+}
+
+void MainWindow::deleteOutput()
+{
     QTextCursor all(m_output->document());
     all.select(QTextCursor::Document);
     all.removeSelectedText();
-    m_world->lines.clear();
+    m_lines.clear();
+}
+
+// The `count` lines before the last (open) one go; a MUD line still waiting for its triggers keeps
+// its place (positions after the cut move back, pieces inside it are gone).
+void MainWindow::deleteLastLines(int count)
+{
+    QTextDocument *doc = m_output->document();
+    const QTextBlock last = doc->lastBlock();
+    const QTextBlock first = doc->findBlockByNumber(qMax(0, last.blockNumber() - count));
+    const int from = first.position(), to = last.position();
+    if (to <= from) return;
+    QTextCursor cut(doc);
+    cut.setPosition(from);
+    cut.setPosition(to, QTextCursor::KeepAnchor);
+    cut.removeSelectedText();
+    const int removed = to - from;
+    for (QList<LineRange> &pieces : m_lines)
+        for (LineRange &r : pieces) {
+            auto move = [&](int &pos) { if (pos >= to) pos -= removed; else if (pos >= from) pos = -1; };
+            move(r.start);
+            move(r.end);
+        }
+}
+
+// As MUSHclient's NoteHr; Qt draws the rule under the block (QTextFormat::BlockTrailingHorizontalRulerWidth).
+void MainWindow::rule()
+{
+    QTextCursor cursor(m_output->document());
+    cursor.movePosition(QTextCursor::End);
+    QTextBlockFormat format = cursor.blockFormat();
+    format.setProperty(QTextFormat::BlockTrailingHorizontalRulerWidth, QTextLength(QTextLength::PercentageLength, 100));
+    cursor.setBlockFormat(format);
+    m_area->hasRules = true;
 }
 
 void MainWindow::mudLineDone(long line, bool omit)

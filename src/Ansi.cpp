@@ -1,16 +1,19 @@
 #include "Ansi.h"
 #include <QStringList>
 
+// MUSHclient default ANSI colours: normal, then bold (SetNormalColour / SetBoldColour change them)
+static QRgb s_base[16] = {
+    qRgb(0, 0, 0),     qRgb(128, 0, 0),   qRgb(0, 128, 0),   qRgb(128, 128, 0),
+    qRgb(0, 0, 128),   qRgb(128, 0, 128), qRgb(0, 128, 128), qRgb(192, 192, 192),
+    qRgb(128, 128, 128), qRgb(255, 0, 0), qRgb(0, 255, 0),   qRgb(255, 255, 0),
+    qRgb(0, 0, 255),   qRgb(255, 0, 255), qRgb(0, 255, 255), qRgb(255, 255, 255),
+};
+
+void AnsiParser::setPaletteColour(int i, const QColor &c) { if (i >= 0 && i < 16) s_base[i] = c.rgb(); }
+
 QColor AnsiParser::paletteColour(int i)
 {
-    static const QRgb base[16] = {
-        // MUSHclient default ANSI colours: normal, then bold
-        qRgb(0, 0, 0),     qRgb(128, 0, 0),   qRgb(0, 128, 0),   qRgb(128, 128, 0),
-        qRgb(0, 0, 128),   qRgb(128, 0, 128), qRgb(0, 128, 128), qRgb(192, 192, 192),
-        qRgb(128, 128, 128), qRgb(255, 0, 0), qRgb(0, 255, 0),   qRgb(255, 255, 0),
-        qRgb(0, 0, 255),   qRgb(255, 0, 255), qRgb(0, 255, 255), qRgb(255, 255, 255),
-    };
-    if (i < 16) return QColor(base[qMax(0, i)]);
+    if (i < 16) return QColor(s_base[qMax(0, i)]);
     if (i < 232) {
         static const int level[6] = {0, 95, 135, 175, 215, 255};
         i -= 16;

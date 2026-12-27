@@ -16,6 +16,8 @@
 #include <QSet>
 #include <QUuid>
 #include <cstring>
+#include <functional>
+#include <vector>
 
 extern "C" {
 #include <lauxlib.h>
@@ -46,9 +48,9 @@ int L_GetTrace(lua_State *L) { lua_pushboolean(L, world(L)->trace); return 1; }
 // as MUSHclient's Lua SetTrace (optboolean, default on: SetTrace(0) is off), no note of its own
 int L_SetTrace(lua_State *L) { world(L)->trace = optBool(L, 1, true); return 0; }
 int L_TraceOut(lua_State *L) { auto *w = world(L); w->traceOut(w->current(), concatArgs(L)); return 0; }
-int L_Note(lua_State *L) { auto *w = world(L); w->noteRun(concatArgs(L), w->noteColour()); w->noteEnd(); return 0; }
-int L_Tell(lua_State *L) { auto *w = world(L); w->noteRun(concatArgs(L), w->noteColour()); return 0; }
-int L_print(lua_State *L) { auto *w = world(L); w->noteRun(concatArgs(L, " "), w->noteColour()); w->noteEnd(); return 0; }
+int L_Note(lua_State *L) { auto *w = world(L); w->noteRun(concatArgs(L), w->noteColour(), w->noteBack()); w->noteEnd(); return 0; }
+int L_Tell(lua_State *L) { auto *w = world(L); w->noteRun(concatArgs(L), w->noteColour(), w->noteBack()); return 0; }
+int L_print(lua_State *L) { auto *w = world(L); w->noteRun(concatArgs(L, " "), w->noteColour(), w->noteBack()); w->noteEnd(); return 0; }
 
 int colourTell(lua_State *L)
 {
@@ -106,16 +108,24 @@ int L_DeleteVariable(lua_State *L)
     return pushCode(L, self(L)->variables.remove(toStr(L, 1)) ? ec("eOK") : ec("eVariableNotFound"));
 }
 
-int L_GetVariableList(lua_State *L)
+int variableList(lua_State *L, const Plugin *p)
 {
     lua_newtable(L);
-    const auto &vars = self(L)->variables;
+    const auto &vars = p->variables;
     for (auto it = vars.cbegin(); it != vars.cend(); ++it) {
         pushStr(L, it.key());
         pushBytes(L, it.value());
         lua_settable(L, -3);
     }
     return 1;
+}
+
+int L_GetVariableList(lua_State *L) { return variableList(L, self(L)); }
+// "" = the world's own; an unknown plugin gives nothing, as MUSHclient
+int L_GetPluginVariableList(lua_State *L)
+{
+    Plugin *p = world(L)->plugin(toStr(L, 1));
+    return p ? variableList(L, p) : 0;
 }
 
 int L_GetPluginVariable(lua_State *L)
@@ -425,13 +435,15 @@ int L_GetTriggerList(lua_State *L) { return listNames(L, self(L)->triggers); }
 int L_GetAliasList(lua_State *L) { return listNames(L, self(L)->aliases); }
 int L_GetTimerList(lua_State *L) { return listNames(L, self(L)->timers); }
 
-// Trigger / alias options by name (Get/SetTriggerOption, Get/SetAliasOption).
-int matcherOption(lua_State *L, bool trigger, bool set)
+// Trigger / alias options by name (Get/SetTriggerOption, Get/SetAliasOption, GetPlugin...Option).
+// arg: where the item's name is; the option name and value follow it.
+int matcherOption(lua_State *L, Plugin *p, bool trigger, bool set, int arg = 1)
 {
-    const int i = findMatcher(L, trigger, toStr(L, 1));
+    if (!p) { lua_pushnil(L); return 1; }
+    const int i = trigger ? p->findTrigger(toStr(L, arg)) : p->findAlias(toStr(L, arg));
     if (i < 0) return notFound(L, trigger);
-    Matcher &m = matchers(L, trigger)[i];
-    const QString opt = toStr(L, 2).toLower();
+    Matcher &m = (trigger ? p->triggers : p->aliases)[i];
+    const QString opt = toStr(L, arg + 1).toLower();
     struct BoolOpt { const char *name; bool *field; };
     const BoolOpt bools[] = {{"enabled", &m.enabled}, {"keep_evaluating", &m.keepEvaluating},
                              {"omit_from_output", &m.omitFromOutput}, {"one_shot", &m.oneShot},
@@ -440,7 +452,7 @@ int matcherOption(lua_State *L, bool trigger, bool set)
     for (const BoolOpt &b : bools)
         if (opt == b.name) {
             if (!set) { lua_pushnumber(L, *b.field ? 1 : 0); return 1; }   // MUSHclient: 1/0, not true/false
-            *b.field = optBool(L, 3);
+            *b.field = optBool(L, arg + 2);
             if (opt == "regexp" || opt == "ignore_case") m.compile();
             return pushCode(L, ec("eOK"));
         }
@@ -450,15 +462,15 @@ int matcherOption(lua_State *L, bool trigger, bool set)
     for (const StrOpt &o : strs)
         if (opt == o.name) {
             if (!set) { pushStr(L, *o.field); return 1; }
-            *o.field = optStr(L, 3);
+            *o.field = optStr(L, arg + 2);
             if (opt == "match" && !m.compile()) return pushCode(L, ec("eBadRegularExpression"));
             return pushCode(L, ec("eOK"));
         }
     if (opt == "send_to" || opt == "sequence") {
         int &field = opt == "send_to" ? m.sendTo : m.sequence;
         if (!set) { lua_pushnumber(L, field); return 1; }
-        field = optStr(L, 3).toInt();
-        if (opt == "sequence") self(L)->sortMatchers();
+        field = optStr(L, arg + 2).toInt();
+        if (opt == "sequence") p->sortMatchers();
         return pushCode(L, ec("eOK"));
     }
     if (opt == "omit_from_log") {   // accepted, no per-line log control yet
@@ -468,10 +480,13 @@ int matcherOption(lua_State *L, bool trigger, bool set)
     if (!set) { lua_pushnil(L); return 1; }
     return pushCode(L, ec("eUnknownOption"));
 }
-int L_GetTriggerOption(lua_State *L) { return matcherOption(L, true, false); }
-int L_SetTriggerOption(lua_State *L) { return matcherOption(L, true, true); }
-int L_GetAliasOption(lua_State *L) { return matcherOption(L, false, false); }
-int L_SetAliasOption(lua_State *L) { return matcherOption(L, false, true); }
+int L_GetTriggerOption(lua_State *L) { return matcherOption(L, self(L), true, false); }
+int L_SetTriggerOption(lua_State *L) { return matcherOption(L, self(L), true, true); }
+int L_GetAliasOption(lua_State *L) { return matcherOption(L, self(L), false, false); }
+int L_SetAliasOption(lua_State *L) { return matcherOption(L, self(L), false, true); }
+Plugin *pluginArg(lua_State *L) { Plugin *p = world(L)->plugin(toStr(L, 1)); return p && !p->isWorldScript ? p : nullptr; }
+int L_GetPluginTriggerOption(lua_State *L) { return matcherOption(L, pluginArg(L), true, false, 2); }
+int L_GetPluginAliasOption(lua_State *L) { return matcherOption(L, pluginArg(L), false, false, 2); }
 
 // GetTriggerInfo(name, type) / GetPluginTriggerInfo(plugin, name, type): the selectors plugins use.
 int triggerInfo(lua_State *L, Plugin *p, const QString &name, int type)
@@ -499,11 +514,7 @@ int triggerInfo(lua_State *L, Plugin *p, const QString &name, int type)
     return 1;
 }
 int L_GetTriggerInfo(lua_State *L) { return triggerInfo(L, self(L), toStr(L, 1), int(luaL_checknumber(L, 2))); }
-int L_GetPluginTriggerInfo(lua_State *L)
-{
-    Plugin *p = world(L)->plugin(toStr(L, 1));
-    return triggerInfo(L, p && !p->isWorldScript ? p : nullptr, toStr(L, 2), int(luaL_checknumber(L, 3)));
-}
+int L_GetPluginTriggerInfo(lua_State *L) { return triggerInfo(L, pluginArg(L), toStr(L, 2), int(luaL_checknumber(L, 3))); }
 
 // --- timers
 
@@ -595,12 +606,12 @@ int L_ResetTimers(lua_State *L)
     return 0;
 }
 
-int L_GetTimerInfo(lua_State *L)
+int timerInfo(lua_State *L, Plugin *p, const QString &name, int type)
 {
-    const int i = timerIndex(L);
+    const int i = p ? p->findTimer(name) : -1;
     if (i < 0) { lua_pushnil(L); return 1; }
-    const Timer &t = self(L)->timers[i];
-    switch (int(luaL_checknumber(L, 2))) {
+    const Timer &t = p->timers[i];
+    switch (type) {
     case 1: lua_pushnumber(L, t.hour); break;
     case 2: lua_pushnumber(L, t.minute); break;
     case 3: lua_pushnumber(L, t.second); break;
@@ -619,19 +630,23 @@ int L_GetTimerInfo(lua_State *L)
     return 1;
 }
 
-int timerOption(lua_State *L, bool set)
+int L_GetTimerInfo(lua_State *L) { return timerInfo(L, self(L), toStr(L, 1), int(luaL_checknumber(L, 2))); }
+int L_GetPluginTimerInfo(lua_State *L) { return timerInfo(L, pluginArg(L), toStr(L, 2), int(luaL_checknumber(L, 3))); }
+
+int timerOption(lua_State *L, Plugin *p, bool set, int arg = 1)
 {
-    const int i = timerIndex(L);
+    if (!p) { lua_pushnil(L); return 1; }
+    const int i = p->findTimer(toStr(L, arg));
     if (i < 0) return timerNotFound(L);
-    Timer &t = self(L)->timers[i];
-    const QString opt = toStr(L, 2).toLower();
+    Timer &t = p->timers[i];
+    const QString opt = toStr(L, arg + 1).toLower();
     struct BoolOpt { const char *name; bool *field; };
     const BoolOpt bools[] = {{"enabled", &t.enabled}, {"at_time", &t.atTime}, {"one_shot", &t.oneShot},
                              {"active_closed", &t.activeWhenClosed}, {"temporary", &t.temporary}};
     for (const BoolOpt &b : bools)
         if (opt == b.name) {
             if (!set) { lua_pushnumber(L, *b.field ? 1 : 0); return 1; }   // MUSHclient: 1/0, not true/false
-            *b.field = optBool(L, 3);
+            *b.field = optBool(L, arg + 2);
             t.reset(QDateTime::currentMSecsSinceEpoch());
             return pushCode(L, ec("eOK"));
         }
@@ -640,7 +655,7 @@ int timerOption(lua_State *L, bool set)
     for (const StrOpt &o : strs)
         if (opt == o.name) {
             if (!set) { pushStr(L, *o.field); return 1; }
-            *o.field = optStr(L, 3);
+            *o.field = optStr(L, arg + 2);
             return pushCode(L, ec("eOK"));
         }
     if (opt == "hour" || opt == "minute" || opt == "second" || opt == "send_to" ||
@@ -652,7 +667,7 @@ int timerOption(lua_State *L, bool set)
             lua_pushnumber(L, v);
             return 1;
         }
-        const double v = optStr(L, 3).toDouble();
+        const double v = optStr(L, arg + 2).toDouble();
         if (opt == "hour") t.hour = int(v); else if (opt == "minute") t.minute = int(v);
         else if (opt == "second") t.second = v; else if (opt == "send_to") t.sendTo = int(v);
         else if (opt == "offset_hour") t.offsetHour = int(v); else if (opt == "offset_minute") t.offsetMinute = int(v);
@@ -663,8 +678,345 @@ int timerOption(lua_State *L, bool set)
     if (!set) { lua_pushnil(L); return 1; }
     return pushCode(L, ec("eUnknownOption"));
 }
-int L_GetTimerOption(lua_State *L) { return timerOption(L, false); }
-int L_SetTimerOption(lua_State *L) { return timerOption(L, true); }
+int L_GetTimerOption(lua_State *L) { return timerOption(L, self(L), false); }
+int L_SetTimerOption(lua_State *L) { return timerOption(L, self(L), true); }
+int L_GetPluginTimerOption(lua_State *L) { return timerOption(L, pluginArg(L), false, 2); }
+
+// --- GetTrigger / GetAlias / GetTimer: the result code, then the item's fields (MUSHclient's order)
+
+int L_GetTrigger(lua_State *L)
+{
+    const Plugin *p = self(L);
+    const int i = p->findTrigger(toStr(L, 1));
+    if (i < 0) return notFound(L, true);
+    const Matcher &m = p->triggers[i];
+    const int flags = (m.enabled ? tEnabled : 0) | (m.omitFromOutput ? tOmitFromOutput : 0)
+                    | (m.keepEvaluating ? tKeepEvaluating : 0) | (m.ignoreCase ? tIgnoreCase : 0)
+                    | (m.regexp ? tRegexp : 0) | (m.oneShot ? tOneShot : 0);
+    pushCode(L, ec("eOK"));
+    pushStr(L, m.match);
+    pushStr(L, m.send);
+    lua_pushnumber(L, flags);
+    lua_pushnumber(L, m.xml.value("custom_colour").toInt() - 1);   // -1: no colour change
+    lua_pushnumber(L, m.xml.value("clipboard_arg").toInt());
+    pushStr(L, m.xml.value("sound").toString());
+    pushStr(L, m.script);
+    return 8;
+}
+
+int L_GetAlias(lua_State *L)
+{
+    const Plugin *p = self(L);
+    const int i = p->findAlias(toStr(L, 1));
+    if (i < 0) return notFound(L, false);
+    const Matcher &m = p->aliases[i];
+    enum { aExpand = 512, aSpeedWalk = 2048, aQueue = 4096, aMenu = 8192 };
+    const int flags = (m.enabled ? aEnabled : 0) | (m.ignoreCase ? aIgnoreCase : 0) | (m.regexp ? aRegexp : 0)
+                    | (m.expandVariables ? aExpand : 0) | (m.sendTo == 11 ? aSpeedWalk : 0) | (m.sendTo == 8 ? aQueue : 0)
+                    | (m.menu ? aMenu : 0) | (m.temporary ? aTemporary : 0) | (m.oneShot ? aOneShot : 0);
+    pushCode(L, ec("eOK"));
+    pushStr(L, m.match);
+    pushStr(L, m.send);
+    lua_pushstring(L, "");   // parameter: always empty in MUSHclient
+    lua_pushnumber(L, flags);
+    pushStr(L, m.script);
+    return 6;
+}
+
+int L_GetTimer(lua_State *L)
+{
+    const Plugin *p = self(L);
+    const int i = p->findTimer(toStr(L, 1));
+    if (i < 0) return timerNotFound(L);
+    const Timer &t = p->timers[i];
+    const int flags = (t.enabled ? mEnabled : 0) | (t.oneShot ? mOneShot : 0) | (t.sendTo == 11 ? mSpeedWalk : 0)
+                    | (t.sendTo == 2 ? mNote : 0) | (t.activeWhenClosed ? mActiveWhenClosed : 0);
+    pushCode(L, ec("eOK"));
+    lua_pushnumber(L, t.hour);
+    lua_pushnumber(L, t.minute);
+    lua_pushnumber(L, t.second);
+    pushStr(L, t.send);
+    lua_pushnumber(L, flags);
+    pushStr(L, t.script);
+    return 7;
+}
+
+// GetTriggerWildcard(name, wildcard) / GetAliasWildcard: from the item's last match, by number or
+// by name; "" if it has not matched or has no such wildcard, nil if there is no such item.
+int matcherWildcard(lua_State *L, bool trigger)
+{
+    const Plugin *p = self(L);
+    const int i = trigger ? p->findTrigger(toStr(L, 1)) : p->findAlias(toStr(L, 1));
+    const QString which = toStr(L, 2);
+    if (i < 0 || which.isEmpty()) { lua_pushnil(L); return 1; }
+    const QRegularExpressionMatch &m = (trigger ? p->triggers : p->aliases)[i].lastMatch;
+    bool isNumber = false;
+    const int n = which.toInt(&isNumber);
+    pushStr(L, isNumber ? m.captured(n) : m.captured(which));
+    return 1;
+}
+int L_GetTriggerWildcard(lua_State *L) { return matcherWildcard(L, true); }
+int L_GetAliasWildcard(lua_State *L) { return matcherWildcard(L, false); }
+
+// ------------------------------------------------------------- the command queue, sending variants
+
+int sendWith(lua_State *L, const std::function<void(World *)> &how)
+{
+    World *w = world(L);
+    if (!w->isConnected()) return pushCode(L, ec("eWorldClosed"));
+    how(w);
+    return pushCode(L, ec("eOK"));
+}
+int L_SendImmediate(lua_State *L)
+{
+    const QByteArray text = concatArgs(L).toUtf8();
+    return sendWith(L, [&](World *w) { w->sendImmediate(text, w->echoInput); });
+}
+int L_SendPush(lua_State *L)
+{
+    const QString text = toStr(L, 1);
+    return sendWith(L, [&](World *w) { w->send(text.toUtf8(), true); if (w->view) w->view->addToHistory(text); });
+}
+// SendSpecial(text, echo, queue, log, history); log: Murmur logs the echoed line (log_input), as Send does
+int L_SendSpecial(lua_State *L)
+{
+    const QString text = toStr(L, 1);
+    const bool echo = LuaUtil::optBool(L, 2), queue = LuaUtil::optBool(L, 3), history = LuaUtil::optBool(L, 5);
+    return sendWith(L, [&](World *w) { w->send(text.toUtf8(), echo, queue); if (history && w->view) w->view->addToHistory(text); });
+}
+int L_Queue(lua_State *L)
+{
+    const QByteArray text = toBytes(L, 1);
+    const bool echo = LuaUtil::optBool(L, 2, true);
+    return sendWith(L, [&](World *w) { w->send(text, echo, true); });
+}
+int L_DiscardQueue(lua_State *L) { lua_pushnumber(L, world(L)->discardQueue()); return 1; }
+int L_GetQueue(lua_State *L)
+{
+    const QStringList queued = world(L)->queuedCommands();
+    if (queued.isEmpty()) { lua_pushnil(L); return 1; }   // MUSHclient: no array when empty
+    lua_newtable(L);
+    for (int i = 0; i < queued.size(); ++i) { pushStr(L, queued[i]); lua_rawseti(L, -2, i + 1); }
+    return 1;
+}
+int L_GetSpeedWalkDelay(lua_State *L) { lua_pushnumber(L, world(L)->speedWalkDelay()); return 1; }
+int L_SetSpeedWalkDelay(lua_State *L) { world(L)->setSpeedWalkDelay(int(luaL_checknumber(L, 1))); return 0; }
+
+// ------------------------------------------------------------- output
+
+int L_GetRecentLines(lua_State *L) { pushStr(L, world(L)->recentLines(int(luaL_checknumber(L, 1)))); return 1; }
+int L_DeleteLines(lua_State *L) { world(L)->deleteLines(int(luaL_checknumber(L, 1))); return 0; }
+int L_DeleteOutput(lua_State *L) { world(L)->deleteOutput(); return 0; }
+int L_NoteHr(lua_State *L) { world(L)->noteHr(); return 0; }
+int L_GetNoteStyle(lua_State *L) { lua_pushnumber(L, world(L)->noteStyle); return 1; }
+
+// Note colours (see World::setNoteColourIndex)
+int L_GetNoteColour(lua_State *L) { lua_pushnumber(L, world(L)->noteColourIndex()); return 1; }
+int L_SetNoteColour(lua_State *L) { world(L)->setNoteColourIndex(int(luaL_checknumber(L, 1))); return 0; }
+int L_GetNoteColourBack(lua_State *L)
+{
+    const QColor bg = world(L)->noteBack();
+    lua_pushnumber(L, toBgr(bg.isValid() ? bg : AnsiParser::paletteColour(0)));
+    return 1;
+}
+int L_SetNoteColourBack(lua_State *L) { world(L)->setNoteBack(fromBgr(long(luaL_checknumber(L, 1)) & 0xFFFFFF)); return 0; }
+
+// SetNormalColour / SetBoldColour(1-8, colour): the ANSI palette (new text)
+int setPalette(lua_State *L, int offset)
+{
+    const int n = int(luaL_checknumber(L, 1));
+    if (n >= 1 && n <= 8) AnsiParser::setPaletteColour(n - 1 + offset, fromBgr(long(luaL_checknumber(L, 2)) & 0xFFFFFF));
+    return 0;
+}
+int L_SetNormalColour(lua_State *L) { return setPalette(L, 0); }
+int L_SetBoldColour(lua_State *L) { return setPalette(L, 8); }
+int setCustom(lua_State *L, QColor *colours)
+{
+    const int n = int(luaL_checknumber(L, 1));
+    if (n >= 1 && n <= 16) colours[n - 1] = fromBgr(long(luaL_checknumber(L, 2)) & 0xFFFFFF);
+    return 0;
+}
+int L_SetCustomColourText(lua_State *L) { return setCustom(L, world(L)->customText); }
+int L_SetCustomColourBackground(lua_State *L) { return setCustom(L, world(L)->customBack); }
+
+// Logging switches: the world options log_input / log_notes / log_output (Configure > Logging)
+int getLog(lua_State *L, const char *kind) { lua_pushboolean(L, world(L)->logs(kind)); return 1; }
+int setLog(lua_State *L, const char *kind) { world(L)->options[QString("log_") + kind] = LuaUtil::optBool(L, 1, true) ? "y" : "n"; return 0; }
+int L_GetLogInput(lua_State *L) { return getLog(L, "input"); }
+int L_SetLogInput(lua_State *L) { return setLog(L, "input"); }
+int L_GetLogNotes(lua_State *L) { return getLog(L, "notes"); }
+int L_SetLogNotes(lua_State *L) { return setLog(L, "notes"); }
+int L_GetLogOutput(lua_State *L) { return getLog(L, "output"); }
+int L_SetLogOutput(lua_State *L) { return setLog(L, "output"); }
+
+// MUSHclient's mapper switches: kept and given back; Murmur has no mapper of its own (the GMCP mapper plugin is separate)
+int L_GetMapping(lua_State *L) { lua_pushboolean(L, world(L)->mapping); return 1; }
+int L_SetMapping(lua_State *L) { world(L)->mapping = LuaUtil::optBool(L, 1, true); return 0; }
+int L_GetRemoveMapReverses(lua_State *L) { lua_pushboolean(L, world(L)->removeMapReverses); return 1; }
+int L_SetRemoveMapReverses(lua_State *L) { world(L)->removeMapReverses = luaL_checknumber(L, 1) != 0; return 0; }
+
+// ------------------------------------------------------------- utilities
+
+// StripANSI: as MUSHclient's StripAnsi, ESC [ ... m sequences (and ESC + one character) go
+int L_StripANSI(lua_State *L)
+{
+    const QByteArray in = toBytes(L, 1);
+    QByteArray out;
+    for (int i = 0; i < in.size();) {
+        if (in[i] != '\x1b') { out += in[i++]; continue; }
+        if (++i < in.size() && in[i] == '[') {
+            while (++i < in.size() && in[i] != 'm') {}
+            ++i;
+        } else {
+            ++i;
+        }
+    }
+    pushBytes(L, out);
+    return 1;
+}
+
+// Hash: MUSHclient's shs.c, which is SHA-0 (SHA-1 without the rotate in the message expansion), 40 hex digits
+QString sha0Hex(QByteArray m)
+{
+    quint32 h[5] = {0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0};
+    const quint64 bits = quint64(m.size()) * 8;
+    m.append(char(0x80));
+    while (m.size() % 64 != 56) m.append(char(0));
+    for (int i = 7; i >= 0; --i) m.append(char((bits >> (i * 8)) & 0xff));
+    auto rotl = [](quint32 x, int n) { return (x << n) | (x >> (32 - n)); };
+    for (int off = 0; off < m.size(); off += 64) {
+        quint32 w[80];
+        for (int i = 0; i < 16; ++i)
+            w[i] = quint32(uchar(m[off + 4 * i])) << 24 | quint32(uchar(m[off + 4 * i + 1])) << 16
+                 | quint32(uchar(m[off + 4 * i + 2])) << 8 | quint32(uchar(m[off + 4 * i + 3]));
+        for (int i = 16; i < 80; ++i) w[i] = w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16];
+        quint32 a = h[0], b = h[1], c = h[2], d = h[3], e = h[4];
+        for (int i = 0; i < 80; ++i) {
+            const quint32 f = i < 20 ? ((b & c) | (~b & d)) + 0x5A827999
+                            : i < 40 ? (b ^ c ^ d) + 0x6ED9EBA1
+                            : i < 60 ? ((b & c) | (b & d) | (c & d)) + 0x8F1BBCDC
+                            : (b ^ c ^ d) + 0xCA62C1D6;
+            const quint32 t = rotl(a, 5) + f + e + w[i];
+            e = d; d = c; c = rotl(b, 30); b = a; a = t;
+        }
+        h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e;
+    }
+    QString out;
+    for (quint32 x : h) out += QString("%1").arg(x, 8, 16, QChar('0'));
+    return out;
+}
+int L_Hash(lua_State *L) { pushStr(L, sha0Hex(toBytes(L, 1))); return 1; }
+
+// MtSrand / MtRand: MUSHclient's Mersenne Twister (mt19937ar.c), one for the whole client as there
+class MersenneTwister {
+public:
+    void seed(quint32 s)
+    {
+        m_mt[0] = s;
+        for (m_i = 1; m_i < kN; ++m_i) m_mt[m_i] = 1812433253U * (m_mt[m_i - 1] ^ (m_mt[m_i - 1] >> 30)) + quint32(m_i);
+    }
+    void seed(const std::vector<quint32> &key)   // init_by_array
+    {
+        seed(19650218U);
+        int i = 1, j = 0;
+        for (int k = qMax(kN, int(key.size())); k; --k) {
+            m_mt[i] = (m_mt[i] ^ ((m_mt[i - 1] ^ (m_mt[i - 1] >> 30)) * 1664525U)) + key[size_t(j)] + quint32(j);
+            if (++i >= kN) { m_mt[0] = m_mt[kN - 1]; i = 1; }
+            if (++j >= int(key.size())) j = 0;
+        }
+        for (int k = kN - 1; k; --k) {
+            m_mt[i] = (m_mt[i] ^ ((m_mt[i - 1] ^ (m_mt[i - 1] >> 30)) * 1566083941U)) - quint32(i);
+            if (++i >= kN) { m_mt[0] = m_mt[kN - 1]; i = 1; }
+        }
+        m_mt[0] = 0x80000000U;
+    }
+    quint32 next()
+    {
+        static const quint32 mag01[2] = {0, 0x9908b0dfU};
+        if (m_i >= kN) {
+            if (m_i == kN + 1) seed(quint32(QDateTime::currentMSecsSinceEpoch()));   // never seeded
+            int k = 0;
+            for (; k < kN - kM; ++k) {
+                const quint32 y = (m_mt[k] & 0x80000000U) | (m_mt[k + 1] & 0x7fffffffU);
+                m_mt[k] = m_mt[k + kM] ^ (y >> 1) ^ mag01[y & 1];
+            }
+            for (; k < kN - 1; ++k) {
+                const quint32 y = (m_mt[k] & 0x80000000U) | (m_mt[k + 1] & 0x7fffffffU);
+                m_mt[k] = m_mt[k + (kM - kN)] ^ (y >> 1) ^ mag01[y & 1];
+            }
+            const quint32 y = (m_mt[kN - 1] & 0x80000000U) | (m_mt[0] & 0x7fffffffU);
+            m_mt[kN - 1] = m_mt[kM - 1] ^ (y >> 1) ^ mag01[y & 1];
+            m_i = 0;
+        }
+        quint32 y = m_mt[m_i++];
+        y ^= y >> 11;
+        y ^= (y << 7) & 0x9d2c5680U;
+        y ^= (y << 15) & 0xefc60000U;
+        y ^= y >> 18;
+        return y;
+    }
+    double real()   // [0, 1) with 53 bits, as MUSHclient's genrand
+    {
+        const quint64 a = next() >> 5, b = next() >> 6;
+        return double(a | (b << 27)) / 9007199254740992.0;
+    }
+private:
+    static constexpr int kN = 624, kM = 397;
+    quint32 m_mt[kN] = {};
+    int m_i = kN + 1;
+};
+MersenneTwister &twister() { static MersenneTwister mt; return mt; }
+
+int L_MtSrand(lua_State *L)
+{
+    if (lua_istable(L, 1)) {
+        std::vector<quint32> key;
+        for (int i = 1;; ++i) {
+            lua_rawgeti(L, 1, i);
+            if (lua_isnil(L, -1)) { lua_pop(L, 1); break; }
+            key.push_back(quint32(luaL_checknumber(L, -1)));
+            lua_pop(L, 1);
+        }
+        if (key.empty()) luaL_error(L, "MtSrand: the table of seeds is empty");
+        twister().seed(key);
+    } else {
+        twister().seed(quint32(luaL_checknumber(L, 1)));
+    }
+    return 0;
+}
+int L_MtRand(lua_State *L) { lua_pushnumber(L, twister().real()); return 1; }
+
+int L_ErrorDesc(lua_State *L)
+{
+    const int code = int(luaL_checknumber(L, 1));
+    for (int i = 0; i < kErrorCount; ++i)
+        if (kErrors[i].code == code) { lua_pushstring(L, kErrors[i].description); return 1; }
+    pushStr(L, QString::number(code));   // not one of ours: the number as text, as MUSHclient
+    return 1;
+}
+
+int L_ExportXML(lua_State *L) { pushStr(L, world(L)->exportXml(self(L), int(luaL_checknumber(L, 1)), toStr(L, 2))); return 1; }
+
+// AdjustColour(colour, method): 1 invert, 2 lighter, 3 darker, 4 less colour, 5 more colour (HSL steps as MUSHclient)
+int L_AdjustColour(lua_State *L)
+{
+    const long colour = long(luaL_checknumber(L, 1)) & 0xFFFFFF;
+    const QColor c = fromBgr(colour);
+    float h, s, l;
+    c.getHslF(&h, &s, &l);
+    h = qMax(0.0f, h);   // -1 for a grey
+    QColor out;
+    switch (int(luaL_checknumber(L, 2))) {
+    case 1: out = QColor(255 - c.red(), 255 - c.green(), 255 - c.blue()); break;
+    case 2: out = QColor::fromHslF(h, s, qMin(1.0f, l + 0.02f)); break;
+    case 3: out = QColor::fromHslF(h, s, qMax(0.0f, l - 0.02f)); break;
+    case 4: out = QColor::fromHslF(h, qMax(0.0f, s - 0.05f), l); break;
+    case 5: out = QColor::fromHslF(h, qMin(1.0f, s + 0.05f), l); break;
+    default: lua_pushnumber(L, colour); return 1;
+    }
+    lua_pushnumber(L, toBgr(out));
+    return 1;
+}
 
 // ------------------------------------------------------------- info / misc
 
@@ -834,6 +1186,26 @@ const luaL_Reg kWorldLib[] = {
     {"GetTrace", L_GetTrace}, {"SetTrace", L_SetTrace}, {"TraceOut", L_TraceOut},
     {"Version", L_Version}, {"GetInfo", L_GetInfo}, {"CreateGUID", L_CreateGUID}, {"GetUniqueID", L_GetUniqueID},
     {"ColourNameToRGB", L_ColourNameToRGB}, {"RGBColourToName", L_RGBColourToName},
+    {"GetPluginVariableList", L_GetPluginVariableList}, {"GetPluginTriggerOption", L_GetPluginTriggerOption},
+    {"GetPluginAliasOption", L_GetPluginAliasOption}, {"GetPluginTimerOption", L_GetPluginTimerOption},
+    {"GetPluginTimerInfo", L_GetPluginTimerInfo},
+    {"GetTrigger", L_GetTrigger}, {"GetAlias", L_GetAlias}, {"GetTimer", L_GetTimer},
+    {"GetTriggerWildcard", L_GetTriggerWildcard}, {"GetAliasWildcard", L_GetAliasWildcard},
+    {"SendImmediate", L_SendImmediate}, {"SendPush", L_SendPush}, {"SendSpecial", L_SendSpecial},
+    {"Queue", L_Queue}, {"DiscardQueue", L_DiscardQueue}, {"GetQueue", L_GetQueue},
+    {"GetSpeedWalkDelay", L_GetSpeedWalkDelay}, {"SetSpeedWalkDelay", L_SetSpeedWalkDelay},
+    {"GetRecentLines", L_GetRecentLines}, {"DeleteLines", L_DeleteLines}, {"DeleteOutput", L_DeleteOutput},
+    {"NoteHr", L_NoteHr}, {"GetNoteStyle", L_GetNoteStyle},
+    {"GetNoteColour", L_GetNoteColour}, {"SetNoteColour", L_SetNoteColour},
+    {"GetNoteColourBack", L_GetNoteColourBack}, {"SetNoteColourBack", L_SetNoteColourBack},
+    {"SetNormalColour", L_SetNormalColour}, {"SetBoldColour", L_SetBoldColour},
+    {"SetCustomColourText", L_SetCustomColourText}, {"SetCustomColourBackground", L_SetCustomColourBackground},
+    {"GetLogInput", L_GetLogInput}, {"SetLogInput", L_SetLogInput}, {"GetLogNotes", L_GetLogNotes},
+    {"SetLogNotes", L_SetLogNotes}, {"GetLogOutput", L_GetLogOutput}, {"SetLogOutput", L_SetLogOutput},
+    {"GetMapping", L_GetMapping}, {"SetMapping", L_SetMapping},
+    {"GetRemoveMapReverses", L_GetRemoveMapReverses}, {"SetRemoveMapReverses", L_SetRemoveMapReverses},
+    {"StripANSI", L_StripANSI}, {"Hash", L_Hash}, {"MtSrand", L_MtSrand}, {"MtRand", L_MtRand},
+    {"ErrorDesc", L_ErrorDesc}, {"ExportXML", L_ExportXML}, {"AdjustColour", L_AdjustColour},
     {nullptr, nullptr}};
 
 const luaL_Reg kUtilsLib[] = {

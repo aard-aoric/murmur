@@ -53,6 +53,9 @@ public:
     virtual QList<Notepad *> notepads() const = 0;                        // open notepads, oldest first
     virtual Notepad *newNotepad(const QString &title, bool activate) = 0;  // shown; activate = brought to the front
     virtual void applyWorldKeys() = 0;
+    virtual void deleteLastLines(int count) = 0;          // the newest finished lines (the open one stays)
+    virtual void deleteOutput() = 0;                       // all of it, no question
+    virtual void addToHistory(const QString &command) = 0;  // the input bar's history (SendPush)
     virtual void applyOutputLines() = 0;   // World::outputLines() as the output's limit (after a change)   // World::worldKeys as accelerators (after a change); a plugin's key wins
 };
 
@@ -106,7 +109,14 @@ public:
     void traceOut(Plugin *p, const QString &message);
     QStringList *errorLog = nullptr;   // --check: every error() is also kept here
     QStringList *refusedPlugins = nullptr;   // --check: other plugins the tested one tried to load (not loaded)
-    void send(const QByteArray &text, bool echo);
+    // queue: behind the command queue (MUSHclient's SendMsg). With a speed walk delay, queued lines go out
+    // one per delay, and any send waits behind lines already queued; with no delay, all go now.
+    void send(const QByteArray &text, bool echo, bool queue = false);
+    void sendImmediate(const QByteArray &text, bool echo);   // jumps the queue (SendImmediate)
+    QStringList queuedCommands() const;                     // GetQueue
+    int discardQueue();                                     // DiscardQueue: how many were dropped
+    int speedWalkDelay() const { return options.value("speed_walk_delay").toInt(); }   // ms
+    void setSpeedWalkDelay(int ms) { options["speed_walk_delay"] = QString::number(qMax(0, ms)); }
     void sendPacket(const QByteArray &bytes) { m_telnet.sendRaw(bytes); }
     void execute(const QString &command);          // aliases, command stack, script prefix
     QString commandEntered(const QString &command); // typed line through OnPluginCommandEntered: "\t" = keep the box, "\r" = drop
@@ -121,8 +131,22 @@ public:
     int broadcast(int message, const QString &text);  // OnPluginBroadcast; returns count
     void callAll(const char *function, const QVariantList &args);   // every enabled plugin that has it
 
+    // Note colours, as MUSHclient: a custom colour (1-16; 0 = the default colours) or RGB (index -1,
+    // after SetNoteColourFore / SetNoteColourBack). An invalid back colour = the window's background.
     QColor noteColour() const { return m_noteColour; }
-    void setNoteColour(const QColor &c) { m_noteColour = c; }
+    QColor noteBack() const { return m_noteBack; }
+    void setNoteColour(const QColor &c) { m_noteColour = c; m_noteColourIndex = -1; }
+    void setNoteBack(const QColor &c) { m_noteBack = c; m_noteColourIndex = -1; }
+    int noteColourIndex() const { return m_noteColourIndex; }
+    void setNoteColourIndex(int n);   // 0-16
+    int noteStyle = 0;                // NoteStyle / GetNoteStyle (kept, not drawn yet)
+    bool mapping = false, removeMapReverses = true;   // Get/SetMapping, Get/SetRemoveMapReverses: kept only (no MUSHclient mapper)
+    void noteHr();                    // NoteHr: a horizontal rule on a line of its own
+    QString recentLines(int count) const;   // GetRecentLines: the last MUD lines, "\n" between
+    void deleteLines(int count);      // DeleteLines: the newest finished lines go (an unfinished one stays)
+    void deleteOutput();              // DeleteOutput: the output and the line list emptied, no question
+    // ExportXML: one item as XML (0 trigger, 1 alias, 2 timer, 3 macro, 4 variable, 5 keypad); "" if none
+    QString exportXml(const Plugin *p, int type, const QString &name) const;
     bool echoInput = true;                     // GetEchoInput / display_my_input
     QColor customText[16], customBack[16];     // custom colours 1-16 from the world file
     QStringList worldPlugins;                  // the world file's plugin includes, in order
@@ -208,6 +232,7 @@ public:
 signals:
     void outputRun(const QString &text, const Style &style);
     void outputNewline();
+    void outputRule();   // NoteHr: the (empty) line being written is a horizontal rule
     // Each MUD line has a number, so a line a trigger Simulate()s while another line's triggers
     // run (text substitution does this for every line) does not mix up which text to remove.
     void mudLineBegin(long line);   // the next run starts MUD line `line` (or its next piece, after a note)
@@ -259,6 +284,12 @@ private:
     QString m_noteLine;         // plain text of the note line being built
     QList<StyleRun> m_mudStyles, m_noteStyles;   // style runs of those two lines
     QColor m_noteColour{0, 255, 255};
+    QColor m_noteBack;
+    int m_noteColourIndex = -1;
+    void sendNow(const QByteArray &line, bool echo);   // one line, out now (OnPluginSend, echo, OnPluginSent)
+    struct Queued { QByteArray line; bool echo; };
+    std::deque<Queued> m_queue;   // the command queue, drained one line per speed walk delay
+    QTimer m_queueTimer;
     bool m_listChangePending = false;
     bool m_inScreendraw = false;
     bool m_inSend = false, m_inSent = false;   // inside OnPluginSend / OnPluginSent

@@ -663,7 +663,7 @@ int L_GetSystemMetrics(lua_State *L)   // 0 / 1: screen width / height (SM_CXSCR
     lua_pushnumber(L, what == 0 ? screen.width() : what == 1 ? screen.height() : 0);
     return 1;
 }
-int L_NoteStyle(lua_State *L) { (void) L; return 0; }   // bold/underline notes: not yet
+int L_NoteStyle(lua_State *L) { world(L)->noteStyle = int(optLong(L, 1)) & 0x2F; return 0; }   // kept (GetNoteStyle); bold/underline notes not drawn yet
 int L_WindowLoadImageMemory(lua_State *L)
 {
     MiniWindow *w = findWindow(L);
