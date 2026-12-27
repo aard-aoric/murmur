@@ -283,6 +283,10 @@ void MainWindow::phoneSettings()
     m_world->touchScroll = ini.value("display/touch_scroll").toString() == "on";   // miniwindows: OutputArea
     if (m_world->touchScroll) {
         QScroller::grabGesture(m_output->viewport(), QScroller::LeftMouseButtonGesture);
+        // no text selection by finger (0.18.4): on the phone a press and hold on the output (to keep it still) selected
+        // text, scrolled back during a fight. Not reproduced with the test's synthetic events. Links still work:
+        // eventFilter runs them on release, whatever the text allows. Scripts (SetSelection) and Select All still select.
+        m_output->setTextInteractionFlags(Qt::NoTextInteraction);
         m_output->viewport()->installEventFilter(new LineScroll(m_output));
         // reading, not flinging: a short glide after a flick, flicks in a row do not add up, no bounce at the ends
         QScrollerProperties calm = QScroller::scroller(m_output->viewport())->scrollerProperties();

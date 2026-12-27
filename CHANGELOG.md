@@ -3,6 +3,12 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.18.4 - 2026-12-27
+
+- Fix (`touch_scroll=on`): a finger pressed and held on the output (to keep it still) could
+  select text. A finger no longer selects text in the output at all: a drag only scrolls and a
+  tap on a link still runs it. Scripts (`SetSelection`) and Edit > Select All still select.
+
 ## 0.18.3 - 2026-12-27
 
 - Fix for 0.18.2: on the phone the scroll bar dragged to the bottom still counted as scrolled back,
