@@ -22,7 +22,8 @@ support or fixes are promised.
 |---|---|
 | macOS, Apple Silicon | tested, played on daily |
 | Ubuntu 24.04, arm64 and x86_64 | offline tests pass; played live on arm64 in Docker (virtual screen, no sound) |
-| macOS on Intel, Fedora, Arch | **untested**: the scripts are written but never run. If you try one, please open an issue saying whether it worked |
+| Arch | tested by a player: runs and plays; the keypad and F1/F6 macros were fixed in 0.21.2. **Known issue:** random crashes, being looked into |
+| macOS on Intel, Fedora | **untested**: the scripts are written but never run. If you try one, please open an issue saying whether it worked |
 
 With a VNC viewer such as noVNC, a Linux setup can be played from a phone's browser: how to set it
 up is in [HELP-DOCKER.md](HELP-DOCKER.md) and [HELP-VNC.md](HELP-VNC.md). **Warning:** a VNC session controls your logged-in character, so
@@ -91,7 +92,7 @@ Run the script for your system. It installs Qt 6, CMake, Ninja and the rest, the
 | macOS | `quick-start/macos.sh` |
 | Debian, Ubuntu | `quick-start/debian-ubuntu.sh` |
 | Fedora (untested) | `quick-start/fedora.sh` |
-| Arch, Manjaro, EndeavourOS (untested) | `quick-start/arch.sh` |
+| Arch, Manjaro, EndeavourOS | `quick-start/arch.sh` |
 | anything else | install Qt 6 (Widgets, Network, Multimedia), CMake, Ninja, SQLite 3, zlib, rsync, unzip, then `quick-start/build.sh` |
 
 ### 4. Import the package
