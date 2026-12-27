@@ -12,6 +12,7 @@
 #include <QApplication>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <QContextMenuEvent>
 #include <QMenu>
 #include <QMenuBar>
@@ -166,14 +167,19 @@ int main(int argc, char *argv[])
     // --quit-after N quits after N seconds; each --exec "command" is typed in 1 s after connecting
     // (or after starting, with --offline).
     const QStringList args = app.arguments();
+    // Test timers count from when the event loop starts, after the plugins have loaded. Counted from here, a slow
+    // plugin load (a busy machine) ate into them: a --drag came before the --exec that made its window (28 Dec).
+    auto afterStart = [](int ms, QObject *context, std::function<void()> f) {
+        QTimer::singleShot(0, context, [ms, context, f] { QTimer::singleShot(ms, context, f); });
+    };
     const int quitAt = int(args.indexOf("--quit-after"));
     if (quitAt >= 0 && quitAt + 1 < args.size())
-        QTimer::singleShot(int(args[quitAt + 1].toDouble() * 1000), &app, &QApplication::quit);
+        afterStart(int(args[quitAt + 1].toDouble() * 1000), &app, [] { QApplication::quit(); });
     QStringList commands;
     for (int i = 0; i + 1 < args.size(); ++i)
         if (args[i] == "--exec") commands << args[i + 1];
-    auto typeCommands = [&world, commands] {
-        QTimer::singleShot(1000, &world, [&world, commands] { for (const QString &c : commands) {
+    auto typeCommands = [&world, commands, afterStart] {
+        afterStart(1000, &world, [&world, commands] { for (const QString &c : commands) {
             const QString command = world.commandEntered(c);   // as if typed
             if (command != "\t" && command != "\r") world.execute(command);
         } });
@@ -203,7 +209,7 @@ int main(int argc, char *argv[])
         const QPoint to = v.size() >= 4 ? QPoint(v[2].toInt(), v[3].toInt()) : from;
         const int ms = v.value(4).toInt();
         const int hold = v.value(5).toInt();
-        QTimer::singleShot(clickDelay, &window, [&window, from, to, button, ms, hold] {
+        afterStart(clickDelay, &window, [&window, from, to, button, ms, hold] {
             QWidget *area = window.outputArea();
             QWidget *target = area->childAt(from);
             if (!target) target = area;
@@ -237,7 +243,7 @@ int main(int argc, char *argv[])
     int typeDelay = 500;
     for (int i = 0; i + 1 < args.size(); ++i) {
         if (args[i] != "--type") continue;
-        QTimer::singleShot(typeDelay, &window, [&window, text = args[i + 1]] {
+        afterStart(typeDelay, &window, [&window, text = args[i + 1]] {
             auto *input = window.findChild<CommandLine *>();
             if (!input) return;
             input->setText(text);
@@ -252,7 +258,7 @@ int main(int argc, char *argv[])
     for (int i = 0; i + 1 < args.size(); ++i) {
         if (args[i] != "--menu") continue;
         const QString path = args[i + 1];
-        QTimer::singleShot(1500, &window, [&window, path] {
+        afterStart(1500, &window, [&window, path] {
             for (QAction *menu : window.menuBar()->actions())
                 if (menu->menu() && menu->text().remove('&') == path.section('>', 0, 0))
                     for (QAction *a : menu->menu()->actions())
@@ -271,7 +277,7 @@ int main(int argc, char *argv[])
     for (int i = 0; i + 1 < args.size(); ++i) {
         if (args[i] != "--config") continue;
         const QString tab = args[i + 1].section(':', 0, 0), text = args[i + 1].section(':', 1);
-        QTimer::singleShot(2000, &window, [&window, tab, text] {
+        afterStart(2000, &window, [&window, tab, text] {
             const QString shown = window.configDialog()->runTest(
                 tab == "Triggers" ? ConfigDialog::Triggers : tab == "Timers" ? ConfigDialog::Timers
                 : tab == "Keys" ? ConfigDialog::Keys : tab == "Macros" ? ConfigDialog::Macros : tab == "Output" ? ConfigDialog::Output
@@ -286,7 +292,7 @@ int main(int argc, char *argv[])
     // --plugins (tests): the Plugins window 2.5 s after start, Collect garbage pressed; prints PLUGINSTEST with
     // its title, then each row's name and Lua memory. With MURMUR_SNAPSHOT=file.png, a picture goes to file-plugins.png.
     if (args.contains("--plugins"))
-        QTimer::singleShot(2500, &window, [&window] {
+        afterStart(2500, &window, [&window] {
             for (QAction *a : window.findChildren<QAction *>())
                 if (a->text() == "Plugins...") a->trigger();
             auto *dialog = window.findChild<PluginsDialog *>();
@@ -304,7 +310,7 @@ int main(int argc, char *argv[])
 
     // --check-updates (tests): Check for Updates 1 s after start, its answer printed as UPDATES ...
     if (args.contains("--check-updates"))
-        QTimer::singleShot(1000, &window, [&window] {
+        afterStart(1000, &window, [&window] {
             Updates::check(&window, [](const QString &text) {
                 std::printf("UPDATES %s\n", qPrintable(QString(text).replace('\n', '|')));
                 std::fflush(stdout);
