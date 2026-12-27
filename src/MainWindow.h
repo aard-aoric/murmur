@@ -75,6 +75,7 @@ private:
     void appendRun(const QString &text, const Style &style);
     void newline();
     void rule();          // NoteHr: the last (empty) line drawn as a horizontal rule
+    void showAbout();   // Help > About Murmur
     void clearOutput();   // asks first (Display > Clear Output Buffer)
     void sendTyped(const QString &typed, bool fromInput);
     bool atEnd() const;

@@ -3,6 +3,11 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## Unreleased
+
+- **Help > About Murmur** (the Murmur menu on macOS): the version you have, the Qt it was built
+  with, and links to the GitHub page, the CHANGELOG and HELP.md.
+
 ## 0.20.0 - 2026-12-27
 
 - MUSHclient's `Array*` functions (`ArrayCreate`, `ArraySet`, `ArrayGet`, `ArrayImport`,

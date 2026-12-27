@@ -119,6 +119,8 @@ package's world file has no login saved).
 lists what is new on GitHub and offers to get it (`git pull --ff-only`: it never overwrites your
 own changes); then quit and start Murmur again, which rebuilds what changed. From a terminal:
 `git pull`, then `./run.sh`.
+**About Murmur** (same menu) shows the version you have, with links to this page, the CHANGELOG
+and HELP.md.
 
 **Moved the `murmur` folder?** CMake will not build in the old `build` folder: delete `build`, run
 `quick-start/build.sh`, and `quick-start/shortcut.sh` again if you use the Desktop shortcut.

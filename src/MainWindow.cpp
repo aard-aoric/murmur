@@ -202,6 +202,7 @@ MainWindow::MainWindow(World *world) : m_world(world)
     QMenu *help = menuBar()->addMenu("Help");
     QAction *updates = help->addAction("Check for Updates...", this, [this] { Updates::check(this); });
     updates->setMenuRole(QAction::ApplicationSpecificRole);
+    help->addAction("About Murmur", this, &MainWindow::showAbout)->setMenuRole(QAction::AboutRole);   // macOS: the Murmur menu
 
     // Positions of the current MUD line follow edits made before them
     // (old lines dropped at the top when the window is full).
@@ -984,4 +985,24 @@ void MainWindow::closeEvent(QCloseEvent *e)
             if (!n->askSave()) { e->ignore(); return; }
     QSettings(m_world->appDir + "window.ini", QSettings::IniFormat).setValue("window/geometry", saveGeometry());
     QMainWindow::closeEvent(e);
+}
+
+// Help > About Murmur: the version, what it was built with, and where to read more
+void MainWindow::showAbout()
+{
+    const QString repo = "https://github.com/aard-aoric/murmur";
+    QDialog box(this);
+    box.setWindowTitle("About Murmur");
+    auto *text = new QLabel(QString("<p><b style='font-size:large'>Murmur %1</b><br>A MUSHclient-compatible client for macOS and Linux.</p>"
+                                    "<p>Built with Qt %2.</p>"
+                                    "<p><a href='%3'>%3</a><br><a href='%3/blob/main/CHANGELOG.md'>What's new (CHANGELOG)</a><br>"
+                                    "<a href='%3/blob/main/HELP.md'>Help (HELP.md)</a></p>")
+                                .arg(MURMUR_VERSION, qVersion(), repo));
+    text->setOpenExternalLinks(true);
+    auto *ok = new QDialogButtonBox(QDialogButtonBox::Ok);
+    connect(ok, &QDialogButtonBox::accepted, &box, &QDialog::accept);
+    auto *layout = new QVBoxLayout(&box);
+    layout->addWidget(text);
+    layout->addWidget(ok);
+    box.exec();
 }
