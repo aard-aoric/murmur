@@ -1,7 +1,7 @@
 #!/bin/sh
 # Copies what Murmur needs from the Aardwolf MUSHclient package (or an existing MUSHclient
 # install) into run/client: lua/, socket/, sounds/, worlds/plugins/ and the world file, plus the
-# data an existing install has (mapper database, preferences, S&D lists, saved plugin state).
+# data an existing install has (mapper database, preferences, S&D database and lists, saved plugin state).
 # It only reads from the package; afterwards Murmur reads nothing from it. Close MUSHclient first.
 #
 #   quick-start/import.sh <package.zip | MUSHclient folder>           first import: copies what is not there yet
@@ -53,7 +53,7 @@ data "$MC/AardwolfPackageChanges.txt" "$C/AardwolfPackageChanges.txt"
 data "$MC/worlds/Aardwolf.mcl" "$C/worlds/Aardwolf.mcl"
 
 # --- data: sqlite's online backup gives consistent copies even if a client has them open
-for db in Aardwolf.db mushclient_prefs.sqlite; do
+for db in Aardwolf.db mushclient_prefs.sqlite SnDdb.db; do   # SnDdb.db: Search and Destroy's database (Crowley's)
   # never let sqlite3 open a missing file: it would create an empty one in the package
   if [ ! -f "$MC/$db" ]; then echo "none   $MC/$db"
   elif fresh "$C/$db"; then rm -f "$C/$db"; sqlite3 "$MC/$db" ".backup '$C/$db'"; echo "copied $C/$db"

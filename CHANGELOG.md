@@ -3,6 +3,11 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.21.3 - 2026-12-28
+
+- `quick-start/import.sh` now also copies **SnDdb.db**, the database of Crowley's Search and
+  Destroy; it had to be copied by hand. (Reported on Arch.)
+
 ## 0.21.2 - 2026-12-28
 
 - Linux: the **keypad** did nothing: a numpad key with a keypad command just typed its digit or
