@@ -94,6 +94,8 @@ public:
     ConfigDialog *configDialog();         // made on first use (the Configure menu, DoCommand, tests)
 private:
     bool m_paused = false;
+    int m_endGap = 0;   // the scroll bar's maximum less its value when the end was last seen (0.18.6)
+    void clipToEnd();   // let go near the end: back to the end (0.18.6)
     QAction *m_copy, *m_copyHtml, *m_selectAll, *m_find, *m_findNext, *m_font, *m_clearOutput, *m_bigger, *m_smaller, *m_pluginsAct, *m_saveStateAct, *m_pointer;
     QString m_findText;
     struct Accel { QShortcut *shortcut; QString send; int sendTo; QString pluginId; };

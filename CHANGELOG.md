@@ -3,6 +3,12 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.18.6 - 2026-12-27
+
+- The end of the output works like a clip: let go of a drag (a finger, the scroll bar) within two
+  lines of the end and the output goes to the end and follows new text again. Further back it
+  stays where you left it.
+
 ## 0.18.5 - 2026-12-27
 
 - Fix: while the output follows new text, only your own move (a finger or mouse button held, a

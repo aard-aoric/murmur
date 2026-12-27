@@ -174,12 +174,13 @@ grep -s mouse_pointer "$T/window.ini" > "$T/pointer9.txt"
 INI_EXTRA="[display]
 mouse_pointer=off" session 10 --menu "View>Mouse Pointer"
 grep -s mouse_pointer "$T/window.ini" > "$T/pointer10.txt"
-# touch_scroll on the output: a 60 px finger drag scrolls a few lines, not 60 (the scroll bar counts lines, the finger pixels)
+# touch_scroll on the output: a 120 px finger drag scrolls a few lines, not 120 (the scroll bar counts lines, the finger pixels;
+# 120, not 60: let go within 2 lines of the end, the output goes back to the end, 0.18.6)
 # (--offline: commands run 1 s after start; connected, 1 s after connecting, too late for the timed checks)
 INI_EXTRA="[display]
 touch_scroll=on" session 11 --offline --exec '\\\for i = 1, 300 do Note("line " .. i) end' \
   --exec '\\\DoAfterSpecial(0.3, "before = GetInfo(296)", 12); DoAfterSpecial(3, [[Note("SCROLLED " .. (before - GetInfo(296)) / GetInfo(212))]], 12)' \
-  --drag 500,300,500,360,600
+  --drag 500,240,500,360,600
 # touch_scroll with a full buffer: lines arriving while the finger is down drop old lines and the view keeps its text;
 # the scroller set its old position back, so the scrolled-back text slid on by one line per new line (splitscreen)
 WORLD_EXTRA='max_output_lines="200"' INI_EXTRA="[display]
@@ -198,6 +199,11 @@ touch_scroll=on" session 14 --offline --drag 430,110,430,150,600,700 --drag 430,
 # position a line short while lines came in fast, and the splitscreen opened (0.18.5, phone). New lines still follow.
 session 16 --offline --exec '\\\for i = 1, 300 do Note("line " .. i) end' \
   --exec '\\\DoAfterSpecial(1, [[SetScroll(GetInfo(296) - 2 * GetInfo(212), true) for i = 1, 30 do Note("fast " .. i) end]], 12); DoAfterSpecial(2, [[Note("LOCKED " .. tostring(GetInfo(114)) .. " " .. tostring(GetInfo(296) >= (GetInfo(224) - 1) * GetInfo(212) - (GetInfo(293) - GetInfo(291))))]], 12)'
+# let go within 2 lines of the end, the output goes to the end and follows again (0.18.6, user: the end as a clip);
+# 6 lines short stays scrolled back. stdout, not Note: a note is a new line, one more between the view and the end
+session 17 --offline --exec '\\\for i = 1, 300 do Note("line " .. i) end function say(w) io.stdout:write(w, " ", tostring(GetInfo(114)), "\n") io.stdout:flush() end' \
+  --exec '\\\DoAfterSpecial(0.2, [[Pause(true) SetScroll(GetInfo(296) - 2 * GetInfo(212), true) say("SNAPFROM")]], 12); DoAfterSpecial(0.8, [[say("SNAP2")]], 12); DoAfterSpecial(0.9, [[Pause(true) SetScroll(GetInfo(296) - 6 * GetInfo(212), true)]], 12); DoAfterSpecial(1.5, [[say("SNAP6")]], 12)' \
+  --click 300,200 --click 300,200
 # the scroll bar dragged to the end with wrapped lines is at the end (not paused): Qt's range counts more lines than
 # there are and puts the scroll bar back where the last line is at the bottom, short of the maximum (the splitscreen
 # stayed open). A small window, as a phone, and without aard_GMCP_handler: with either the old code got there anyway
@@ -299,13 +305,14 @@ check "world file keypad keys are accelerators, Restore gives them back" 'grep "
 check "miniwindow: click -> down, up"      'has "PROBE hotspot down hs" && has "PROBE hotspot up hs left=true"'
 check "cue file: the input bar's place on the screen (the phone opens its keyboard on a tap there)" \
   'grep -qE "^\{\"input\":\[[0-9]+,[0-9]+,[1-9][0-9]*,[1-9][0-9]*\]\}$" "$T/cues1.txt"'
-check "touch_scroll on the output: a slow 60 px drag scrolls a few lines (was 60: one per pixel)" \
-  'n=$(grep -a "^SCROLLED " "$T/client11.out" | cut -d" " -f2); [ -n "$n" ] && [ "${n%.*}" -ge 1 ] && [ "${n%.*}" -le 10 ]'
+check "touch_scroll on the output: a slow 120 px drag scrolls a few lines (was 120: one per pixel)" \
+  'n=$(grep -a "^SCROLLED " "$T/client11.out" | cut -d" " -f2); [ -n "$n" ] && [ "${n%.*}" -ge 3 ] && [ "${n%.*}" -le 15 ]'
 check "GetCommandList: history newest first; RepeatLastCommand sends the last again, input bar kept" \
   'grep -qxF "CMDLIST wal two|wal one 1" "$T/client13.out" && grep -qxF "REPEAT 0" "$T/client13.out" && [ "$(grep -c "^WORLDALIAS two" "$T/client13.out")" = 2 ] && grep -qxF "INPUT keep" "$T/client13.out"'
 check "touch_scroll: a held finger drags a spot that also scrolls (splitscreen bar), a swipe scrolls it" \
   '[ "$(grep -c "^PROBE hotspot down dw" "$T/client14.out")" = 1 ] && grep -q "^PROBE drag dw" "$T/client14.out" && grep -q "^PROBE hotspot up dw" "$T/client14.out" && grep -q "^PROBE wheel" "$T/client14.out"'
 check "following new text, a scroll not made by hand does not pause (the splitscreen stays shut), new lines follow" 'grep -qxF "LOCKED false true" "$T/client16.out"'
+check "let go within 2 lines of the end: back at the end, following; 6 lines short stays scrolled back" 'grep -qxF "SNAPFROM true" "$T/client17.out" && grep -qxF "SNAP2 false" "$T/client17.out" && grep -qxF "SNAP6 true" "$T/client17.out"'
 check "scroll bar dragged to the end with wrapped lines: at the end, not paused" 'grep -qxF "ENDPAUSED false" "$T/client15.out"'
 check "touch_scroll: new lines while the finger is down (full buffer) do not move the scrolled-back text" \
   'n=$(grep -a "^HELD " "$T/client12.out" | cut -d" " -f2); [ -n "$n" ] && [ "${n%.*}" -ge 50 ] && [ "${n%.*}" -le 70 ]'
