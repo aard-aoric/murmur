@@ -54,11 +54,14 @@ class UserMoves : public QObject {
 public:
     using QObject::QObject;
     std::function<void()> letGo;
-    bool active() const { return m_buttons != Qt::NoButton || (m_last.isValid() && m_last.elapsed() < 500); }
+    bool scrolled = false;   // the output moved while the buttons were down (set by MainWindow; a tap leaves it false)
+    bool held() const { return m_buttons != Qt::NoButton; }
+    bool active() const { return held() || (m_last.isValid() && m_last.elapsed() < 500); }
     bool eventFilter(QObject *, QEvent *e) override
     {
         switch (e->type()) {
         case QEvent::MouseButtonPress: case QEvent::MouseButtonRelease: case QEvent::MouseMove:
+            if (e->type() == QEvent::MouseButtonPress && m_buttons == Qt::NoButton) scrolled = false;
             m_buttons = static_cast<QMouseEvent *>(e)->buttons();
             if (e->type() == QEvent::MouseButtonRelease && m_buttons == Qt::NoButton && letGo) letGo();
             break;
@@ -216,12 +219,18 @@ MainWindow::MainWindow(World *world) : m_world(world)
     // back (a script scrolling to a line) is a move on purpose and pauses as before.
     auto *userMoves = new UserMoves(this);
     qApp->installEventFilter(userMoves);
-    userMoves->letGo = [this] {
+    userMoves->letGo = [this, userMoves] {
         // a finger scrolling the output (touch_scroll): QScroller sends a release as soon as the finger scrolls, and
         // after the real one the text may glide on; it calls clipToEnd itself once it stops (phoneSettings)
         const QScroller *finger = QScroller::hasScroller(m_output->viewport()) ? QScroller::scroller(m_output->viewport()) : nullptr;
         if (finger && finger->state() != QScroller::Inactive) return;
-        QTimer::singleShot(0, this, &MainWindow::clipToEnd);   // after the release is handled: a scroll bar sets its spot then
+        if (!userMoves->scrolled) return;   // a tap (a keypad button while reading back) never moves the output
+        // a scroll bar: its last kClipPx of travel are the end, however many lines that is (a finger is not
+        // pixel-exact). After the release is handled: a scroll bar sets its spot then
+        QTimer::singleShot(0, this, [this] {
+            const QScrollBar *bar = m_output->verticalScrollBar();
+            clipToEnd(qMax(2, int(qint64(bar->maximum()) * kClipPx / qMax(1, m_output->viewport()->height()))));
+        });
     };
     connect(m_output->verticalScrollBar(), &QScrollBar::valueChanged, this, [this, userMoves](int value) {
         const int rows = m_output->viewport()->height() / qMax(1, m_output->fontMetrics().lineSpacing());
@@ -229,6 +238,7 @@ MainWindow::MainWindow(World *world) : m_world(world)
             m_output->verticalScrollBar()->setValue(m_output->verticalScrollBar()->maximum());   // runs this again, at the end
             return;
         }
+        if (userMoves->held()) userMoves->scrolled = true;
         m_paused = !atEnd();
         if (!m_paused) m_endGap = m_output->verticalScrollBar()->maximum() - value;
         m_world->callAll("OnPluginDrawOutputWindow", {value + 1, value * outputFontHeight(), QByteArray()});
@@ -344,7 +354,7 @@ void MainWindow::phoneSettings()
         calm.setScrollMetric(QScrollerProperties::VerticalOvershootPolicy, QVariant::fromValue(QScrollerProperties::OvershootAlwaysOff));
         QScroller::scroller(m_output->viewport())->setScrollerProperties(calm);
         connect(QScroller::scroller(m_output->viewport()), &QScroller::stateChanged, this, [this](QScroller::State state) {
-            if (state == QScroller::Inactive) clipToEnd();   // the finger is up and the text has stopped (0.18.6)
+            if (state == QScroller::Inactive) clipToEnd(2);   // the finger is up and the text has stopped: 2 lines under it
         });
     }
     const int barWidth = ini.value("display/scrollbar_width").toInt();
@@ -541,13 +551,14 @@ void MainWindow::editConnection()
         say(QString("Saved %1:%2. Disconnect and Connect to use it.").arg(m_world->host).arg(m_world->port));
 }
 
-// 0.18.6 (user: "snap my drags to the bottom too", the end as a clip): let go within 2 lines of the end, the output goes
-// to the end and follows again. Counted from where the end was last seen (m_endGap): with the empty line new text goes
+// 0.18.6 (user: "snap my drags to the bottom too", the end as a clip): let go within rows of the end, the output goes
+// to the end and follows again (0.18.7: rows in finger terms, 2 lines for a finger on the text, the last kClipPx of a
+// scroll bar; 0.18.6 had 2 lines for both, a fraction of a pixel of a scroll bar's thumb in a long buffer). Counted from where the end was last seen (m_endGap): with the empty line new text goes
 // on, that is one short of the scroll bar's maximum.
-void MainWindow::clipToEnd()
+void MainWindow::clipToEnd(int rows)
 {
     QScrollBar *bar = m_output->verticalScrollBar();
-    if (m_paused && bar->maximum() - m_endGap - bar->value() <= 2) bar->setValue(bar->maximum());
+    if (m_paused && bar->maximum() - m_endGap - bar->value() <= rows) bar->setValue(bar->maximum());
 }
 
 // The view shows the end: the scroll bar at its maximum, or the last line with text whole on screen. With wrapped

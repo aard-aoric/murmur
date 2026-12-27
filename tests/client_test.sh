@@ -199,11 +199,13 @@ touch_scroll=on" session 14 --offline --drag 430,110,430,150,600,700 --drag 430,
 # position a line short while lines came in fast, and the splitscreen opened (0.18.5, phone). New lines still follow.
 session 16 --offline --exec '\\\for i = 1, 300 do Note("line " .. i) end' \
   --exec '\\\DoAfterSpecial(1, [[SetScroll(GetInfo(296) - 2 * GetInfo(212), true) for i = 1, 30 do Note("fast " .. i) end]], 12); DoAfterSpecial(2, [[Note("LOCKED " .. tostring(GetInfo(114)) .. " " .. tostring(GetInfo(296) >= (GetInfo(224) - 1) * GetInfo(212) - (GetInfo(293) - GetInfo(291))))]], 12)'
-# let go within 2 lines of the end, the output goes to the end and follows again (0.18.6, user: the end as a clip);
-# 6 lines short stays scrolled back. stdout, not Note: a note is a new line, one more between the view and the end
-session 17 --offline --exec '\\\for i = 1, 300 do Note("line " .. i) end function say(w) io.stdout:write(w, " ", tostring(GetInfo(114)), "\n") io.stdout:flush() end' \
-  --exec '\\\DoAfterSpecial(0.2, [[Pause(true) SetScroll(GetInfo(296) - 2 * GetInfo(212), true) say("SNAPFROM")]], 12); DoAfterSpecial(0.8, [[say("SNAP2")]], 12); DoAfterSpecial(0.9, [[Pause(true) SetScroll(GetInfo(296) - 6 * GetInfo(212), true)]], 12); DoAfterSpecial(1.5, [[say("SNAP6")]], 12)' \
-  --click 300,200 --click 300,200
+# the end as a clip (0.18.6, user): let go of a drag that moved the output near the end, it goes to the end and follows
+# again. Near = the last kClipPx (32 px) of a scroll bar (0.18.7: 0.18.6 had 2 lines, a fraction of a pixel of the thumb):
+# 6 lines in 300 snaps, 100 does not. A tap that moved nothing (a keypad button while reading back) never snaps. The
+# script's scroll while the button is down stands in for a scroll bar's drag. stdout, not Note: a note is one more line
+session 17 --offline --exec '\\\for i = 1, 300 do Note("line " .. i) end function say(w) io.stdout:write(w, " ", tostring(GetInfo(114)), "\n") io.stdout:flush() end function back(n) SetScroll(-1, true) Pause(true) SetScroll(GetInfo(296) - n * GetInfo(212), true) end' \
+  --exec '\\\DoAfterSpecial(0.8, "back(6)", 12); DoAfterSpecial(1.45, [[say("SNAPNEAR")]], 12); DoAfterSpecial(1.9, "back(100)", 12); DoAfterSpecial(2.45, [[say("SNAPFAR")]], 12); DoAfterSpecial(2.5, "back(2)", 12); DoAfterSpecial(3.2, [[say("SNAPTAP")]], 12)' \
+  --drag 300,200,301,200,600 --drag 300,200,301,200,600 --click 300,200
 # the scroll bar dragged to the end with wrapped lines is at the end (not paused): Qt's range counts more lines than
 # there are and puts the scroll bar back where the last line is at the bottom, short of the maximum (the splitscreen
 # stayed open). A small window, as a phone, and without aard_GMCP_handler: with either the old code got there anyway
@@ -312,7 +314,7 @@ check "GetCommandList: history newest first; RepeatLastCommand sends the last ag
 check "touch_scroll: a held finger drags a spot that also scrolls (splitscreen bar), a swipe scrolls it" \
   '[ "$(grep -c "^PROBE hotspot down dw" "$T/client14.out")" = 1 ] && grep -q "^PROBE drag dw" "$T/client14.out" && grep -q "^PROBE hotspot up dw" "$T/client14.out" && grep -q "^PROBE wheel" "$T/client14.out"'
 check "following new text, a scroll not made by hand does not pause (the splitscreen stays shut), new lines follow" 'grep -qxF "LOCKED false true" "$T/client16.out"'
-check "let go within 2 lines of the end: back at the end, following; 6 lines short stays scrolled back" 'grep -qxF "SNAPFROM true" "$T/client17.out" && grep -qxF "SNAP2 false" "$T/client17.out" && grep -qxF "SNAP6 true" "$T/client17.out"'
+check "the end as a clip: a drag let go in the scroll bar's last 32 px goes to the end; further back stays; a tap never snaps" 'grep -qxF "SNAPNEAR false" "$T/client17.out" && grep -qxF "SNAPFAR true" "$T/client17.out" && grep -qxF "SNAPTAP true" "$T/client17.out"'
 check "scroll bar dragged to the end with wrapped lines: at the end, not paused" 'grep -qxF "ENDPAUSED false" "$T/client15.out"'
 check "touch_scroll: new lines while the finger is down (full buffer) do not move the scrolled-back text" \
   'n=$(grep -a "^HELD " "$T/client12.out" | cut -d" " -f2); [ -n "$n" ] && [ "${n%.*}" -ge 50 ] && [ "${n%.*}" -le 70 ]'

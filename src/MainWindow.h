@@ -95,7 +95,8 @@ public:
 private:
     bool m_paused = false;
     int m_endGap = 0;   // the scroll bar's maximum less its value when the end was last seen (0.18.6)
-    void clipToEnd();   // let go near the end: back to the end (0.18.6)
+    void clipToEnd(int rows);   // let go within rows of the end: back to the end (0.18.6)
+    static constexpr int kClipPx = 32;   // a scroll bar's last pixels that count as its end: about a fingertip (0.18.7)
     QAction *m_copy, *m_copyHtml, *m_selectAll, *m_find, *m_findNext, *m_font, *m_clearOutput, *m_bigger, *m_smaller, *m_pluginsAct, *m_saveStateAct, *m_pointer;
     QString m_findText;
     struct Accel { QShortcut *shortcut; QString send; int sendTo; QString pluginId; };

@@ -3,6 +3,13 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.18.7 - 2026-12-27
+
+- Fix for 0.18.6: the end's clip zone is sized for a finger. Letting go of the scroll bar anywhere
+  in its last 32 pixels now goes to the end; 0.18.6 allowed only 2 lines, a fraction of a pixel of
+  the thumb in a long buffer. A finger drag on the text still snaps within 2 lines. A tap that did
+  not scroll (a button while you read back) never snaps.
+
 ## 0.18.6 - 2026-12-27
 
 - The end of the output works like a clip: let go of a drag (a finger, the scroll bar) within two
