@@ -1,5 +1,5 @@
 // Plugins window (MUSHclient's File > Plugins): turn plugins on and off, add, remove, reload, read
-// their description; make a new one, edit and test one. Lasting choices go to plugins.ini (World::savePluginChoices).
+// their description and commands; make a new one, edit and test one. Lasting choices go to plugins.ini (World::savePluginChoices).
 #pragma once
 #include <QDialog>
 
@@ -22,6 +22,7 @@ private:
     void remove();
     void reload();
     void showInfo();
+    void showCommands();   // the selected plugin's aliases as typed
     void create();            // New...
     void edit();
     void test();

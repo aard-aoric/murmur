@@ -44,6 +44,9 @@ probe target
   </alias>
   <!-- like BidX's plain 'bx': an optional group that did not match is "" in wildcards, not nil -->
   <alias enabled="y" match="^probe opt(?:[ ]+(\d+))?$" regexp="y" script="probe_opt" sequence="100"></alias>
+  <alias enabled="y" match="^probe mode(?:[ ]+(on|off|help|\?|))?$" regexp="y" group="probe_modes" send_to="12" sequence="100">
+    <send>Note("PROBE mode")</send>
+  </alias>
   <alias enabled="y" match="probe target" send_to="12" sequence="100">
     <send>Note("PROBE multi-line execute reached the alias")</send>
   </alias>

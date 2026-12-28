@@ -150,6 +150,7 @@ bottom, Cmd/Ctrl F and G), the font items and Plugins....
 | **Reload** | loads the selected plugin's file again (after editing it) | |
 | **Test** | runs the selected plugin's file alone and lists what went wrong | |
 | **Info** (or a double click) | shows the plugin's description | |
+| **Commands** | lists the plugin's typed commands (its aliases) by group; a regex alias reads as you type it (`^greet(?:[ ]+(on\|off))?$` shows as `greet [on\|off]`) | |
 | **Collect garbage** | runs Lua's garbage collector in every plugin, then shows what each really keeps | |
 
 The **Lua memory** column shows what each plugin's Lua uses now, including garbage not yet

@@ -3,6 +3,13 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.22.0 - 2026-12-29
+
+- Plugins window: a new **Commands** button lists the selected plugin's typed commands (its
+  aliases), by group. A regex alias reads as you type it: `^greet(?:[ ]+(on|off|help))?$` shows
+  as `greet [on|off|help]`, `(\d+)` as `<number>`, `(.+)` as `<text>`. A pattern too complex to read
+  is shown as written. Disabled ones are marked `(off)`.
+
 ## 0.21.4 - 2026-12-28
 
 - macOS: when the system restarted its sound service (it can do this after a sound problem; to

@@ -1,4 +1,5 @@
 #include "PluginsDialog.h"
+#include <algorithm>
 #include "Plugin.h"
 #include "World.h"
 
@@ -41,6 +42,128 @@ struct SizeItem : QTableWidgetItem {
     { return bytes < static_cast<const SizeItem &>(other).bytes; }
     qint64 bytes;
 };
+
+// A regex alias as the command a player types:
+//   ^greet(?:[ ]+(on|off|help|\?|))?$  ->  greet [on|off|help|?]
+//   ^shout(\s(.+?))?$                 ->  shout [<text>]
+// Empty when the pattern is too complex: the caller shows it as written.
+// Markers 1-6 keep our own brackets apart from regex syntax; escaped characters (\? \.) are parked
+// in the private use area until the end, so they never read as syntax.
+const QChar OptOpen(1), OptClose(2), ArgOpen(3), ArgClose(4), GrpOpen(5), GrpClose(6);
+const QString Escapable = ".?*+()[]{}|^$-/\\:!#@=";
+
+QString stripMarkers(QString s)   // our bracketed parts gone: what is left bare
+{
+    for (auto [open, close] : {std::pair{OptOpen, OptClose}, {ArgOpen, ArgClose}, {GrpOpen, GrpClose}})
+        s.remove(QRegularExpression(QString("%1[^%2]*%2").arg(open, close)));
+    return s;
+}
+
+QString readableRegex(const QString &pattern)
+{
+    QString s;
+    for (int i = 0; i < pattern.size(); ++i) {
+        if (pattern[i] == '\\' && i + 1 < pattern.size() && Escapable.contains(pattern[i + 1]))
+            s += QChar(char16_t(0xE000 + Escapable.indexOf(pattern[++i])));
+        else
+            s += pattern[i];
+    }
+    s.replace("[ ]+", " ").replace("[ ]", " ").replace(QRegularExpression(R"(\\s[+*]?)"), " ").replace(" +", " ");
+
+    const QRegularExpression group(R"(\(([^()]*)\)([?*+]?))");
+    for (int round = 0; round < 40; ++round) {
+        const QRegularExpressionMatch m = group.match(s);
+        if (!m.hasMatch()) break;
+        QString c = m.captured(1), q = m.captured(2), name, repl;
+        if (q == "+" || q == "*") return {};
+        if (c.startsWith("?:")) {
+            c = c.mid(2);
+        } else if (c.startsWith("?P<")) {
+            const QRegularExpressionMatch n = QRegularExpression(R"(^\?P<([A-Za-z0-9]+)>(.*)$)").match(c);
+            if (!n.hasMatch()) return {};
+            name = n.captured(1);
+            c = n.captured(2);
+        } else if (c.startsWith('?')) {
+            return {};
+        }
+        const QString base = QString(c).replace(QRegularExpression(R"(([+*])\?$)"), "\\1");
+        const auto arg = [&](const char *what) { return ArgOpen + (name.isEmpty() ? what : name) + ArgClose; };
+        if (base == ".+" || base == ".*") {
+            repl = arg("text");
+        } else if (QRegularExpression(R"(^\\d[+*]$)").match(base).hasMatch()) {
+            repl = arg("number");
+        } else if (QRegularExpression(R"(^\\[wS][+*]$)").match(base).hasMatch()) {
+            repl = arg("word");
+        } else if (stripMarkers(c).contains('|')) {
+            if (c.count('|') != stripMarkers(c).count('|')) return {};   // alternation nested in alternation
+            QStringList opts;
+            bool optional = q == "?";
+            for (const QString &opt : c.split('|')) {
+                if (opt.isEmpty()) optional = true;
+                else opts << opt;
+            }
+            // options that all start with a space ("( on| off)"): the space stays outside the brackets
+            QString lead;
+            if (!opts.isEmpty() && std::all_of(opts.begin(), opts.end(), [](const QString &o) { return o[0].isSpace(); })) {
+                lead = " ";
+                for (QString &o : opts) o.remove(QRegularExpression(R"(^\s+)"));
+            }
+            const QString body = opts.join('|');
+            repl = lead + (optional ? OptOpen + body + OptClose : GrpOpen + body + GrpClose);
+            q.clear();
+        } else {
+            repl = c;
+        }
+        if (q == "?") {
+            QRegularExpressionMatch b = QRegularExpression(QString(R"(^(\s*)%1([^%1%2]*)%2$)").arg(OptOpen, OptClose)).match(repl);
+            if (!b.hasMatch()) b = QRegularExpression(QString(R"(^(\s*)%1([^%1%2]*)%2$)").arg(GrpOpen, GrpClose)).match(repl);
+            repl = b.hasMatch() ? b.captured(1) + OptOpen + b.captured(2) + OptClose : OptOpen + repl + OptClose;
+        }
+        s = s.left(m.capturedStart()) + repl + s.mid(m.capturedEnd());
+    }
+
+    // anything regex-like left bare (or a "|" outside an option list): not understood
+    const QRegularExpression syntax(R"([()\[\]*+?{}\\^$])");
+    if (stripMarkers(s).contains(QRegularExpression(R"([()\[\]*+?{}|\\^$])"))) return {};
+    if (QString(s).remove('|').contains(syntax)) return {};
+
+    s.replace(QRegularExpression(QString(R"(%1(\s+))").arg(OptOpen)), QString("\\1") + OptOpen);   // "[ <x>]" -> " [<x>]"
+    s = s.simplified();
+    s.replace(OptOpen, '[').replace(OptClose, ']').replace(ArgOpen, '<').replace(ArgClose, '>')
+     .replace(GrpOpen, '(').replace(GrpClose, ')');
+    for (int i = 0; i < Escapable.size(); ++i) s.replace(QChar(char16_t(0xE000 + i)), Escapable[i]);
+    return s;
+}
+
+// Commands: a plugin's aliases as a player types them, by group. Menu items are not typed: left out.
+QString commandsText(const Plugin &p)
+{
+    QVector<std::pair<QString, QString>> rows;   // group, line
+    for (const Matcher &a : p.aliases) {
+        if (a.menu) continue;
+        QString shown = a.match, tag;
+        if (a.regexp) {
+            shown.remove(QRegularExpression(R"(^\^)")).remove(QRegularExpression(R"(\$$)"));
+            const QString readable = readableRegex(shown);
+            if (readable.isEmpty()) tag = "   (regex, as written)";
+            else { shown = readable; tag = "   (regex)"; }
+        }
+        rows.append({a.group, "  " + shown + tag + (a.enabled ? "" : "   (off)")});
+    }
+    std::sort(rows.begin(), rows.end(), [](const auto &a, const auto &b) {
+        const int g = a.first.compare(b.first, Qt::CaseInsensitive);
+        return g ? g < 0 : a.second.compare(b.second, Qt::CaseInsensitive) < 0;
+    });
+    QString out = QString("%1: %2 command(s)\n").arg(p.name).arg(rows.size());
+    if (rows.isEmpty()) return out + "\nThis plugin has no aliases, so it has no typed commands.\n";
+    QString group = QChar(0);   // no group yet
+    for (const auto &[g, line] : rows) {
+        if (g != group) out += "\n[" + (g.isEmpty() ? QString("no group") : g) + "]\n";
+        group = g;
+        out += line + "\n";
+    }
+    return out + "\nWhat each command does: Info, or the plugin's own help command.\n";
+}
 }
 
 PluginsDialog::PluginsDialog(World *world, QWidget *parent) : QDialog(parent), m_world(world)
@@ -71,6 +194,7 @@ PluginsDialog::PluginsDialog(World *world, QWidget *parent) : QDialog(parent), m
     button("Reload", "Load the selected plugin's file again (after editing it)", &PluginsDialog::reload);
     button("Test", "Run the selected plugin's file alone, offline, and list its errors", &PluginsDialog::test);
     button("Info", "The selected plugin's description", &PluginsDialog::showInfo);
+    button("Commands", "The selected plugin's typed commands (its aliases), as you type them", &PluginsDialog::showCommands);
     button("Collect garbage", "Run Lua's garbage collector in every plugin, then show what each really keeps",
            &PluginsDialog::collectGarbage);
     buttons->addStretch();
@@ -218,6 +342,11 @@ void PluginsDialog::showInfo()
     showText(p->name, QString("%1 %2 by %3\nid %4\nfile %5\n\n%6\n\n%7")
         .arg(p->name, p->versionText, p->author, p->id, p->file,
              p->purpose, p->description));
+}
+
+void PluginsDialog::showCommands()
+{
+    if (const Plugin *p = m_world->plugin(selectedId())) showText("Commands: " + p->name, commandsText(*p));
 }
 
 // New...: a plugin from the built-in template (src/templates/plugin.xml), loaded and opened

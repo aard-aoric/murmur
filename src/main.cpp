@@ -7,6 +7,7 @@
 #include "Plugin.h"
 #include "PluginCheck.h"
 #include "PluginsDialog.h"
+#include <QPlainTextEdit>
 #include "World.h"
 
 #include <QApplication>
@@ -293,7 +294,7 @@ int main(int argc, char *argv[])
     }
 
     // --plugins (tests): the Plugins window 2.5 s after start, Collect garbage pressed; prints PLUGINSTEST with
-    // its title, then each row's name and Lua memory. With MURMUR_SNAPSHOT=file.png, a picture goes to file-plugins.png.
+    // its title, then each row's name and Lua memory; then Commands on TestProbe (PLUGINCMDS). With MURMUR_SNAPSHOT=file.png, a picture goes to file-plugins.png.
     if (args.contains("--plugins"))
         afterStart(2500, &window, [&window] {
             for (QAction *a : window.findChildren<QAction *>())
@@ -306,6 +307,14 @@ int main(int argc, char *argv[])
             for (int r = 0; r < table->rowCount(); ++r)
                 rows << table->item(r, 1)->text() + "=" + table->item(r, 3)->text();
             std::printf("PLUGINSTEST %s|%s\n", qPrintable(dialog->windowTitle()), qPrintable(rows.join('|')));
+            // Commands on TestProbe: PLUGINCMDS with the window's lines joined by '|'
+            for (int r = 0; r < table->rowCount(); ++r)
+                if (table->item(r, 1)->text() == "TestProbe") const_cast<QTableWidget *>(table)->selectRow(r);
+            for (QPushButton *b : dialog->findChildren<QPushButton *>())
+                if (b->text() == "Commands") b->click();
+            for (QDialog *d : dialog->findChildren<QDialog *>())
+                if (d->windowTitle() == "Commands: TestProbe")
+                    std::printf("PLUGINCMDS %s\n", qPrintable(d->findChild<QPlainTextEdit *>()->toPlainText().replace('\n', '|')));
             const QString snapshot = qEnvironmentVariable("MURMUR_SNAPSHOT");
             if (!snapshot.isEmpty()) dialog->grab().save(QString(snapshot).replace(".png", "-plugins.png"));
             std::fflush(stdout);
