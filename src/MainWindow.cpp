@@ -104,6 +104,10 @@ void CommandLine::keyPressEvent(QKeyEvent *e)
 bool CommandLine::event(QEvent *e)
 {
     if (e->type() == QEvent::ShortcutOverride && acceleratorFor(static_cast<QKeyEvent *>(e))) return true;
+    // Ctrl+C (Cmd+C) with nothing selected here: Edit > Copy, which copies the output's selection (the input bar
+    // keeps the focus, so a player who selected game text and pressed Ctrl+C copied nothing, 28 Dec)
+    if (e->type() == QEvent::ShortcutOverride && static_cast<QKeyEvent *>(e)->matches(QKeySequence::Copy) && !hasSelectedText())
+        return true;
     return QLineEdit::event(e);
 }
 

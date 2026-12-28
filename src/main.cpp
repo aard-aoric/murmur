@@ -257,6 +257,21 @@ int main(int argc, char *argv[])
         typeDelay += 100;
     }
 
+    // --copy-key (tests): 2 s after start, with the input bar empty and focused: does it claim Ctrl+C (Cmd+C) for
+    // itself? Qt asks the focused widget first; a ShortcutOverride it accepts keeps the key from Edit > Copy.
+    // Prints COPYKEY claimed=0/1.
+    if (args.contains("--copy-key"))
+        afterStart(2000, &window, [&window] {
+            auto *input = window.findChild<CommandLine *>();
+            input->setFocus();
+            input->deselect();
+            QKeyEvent key(QEvent::ShortcutOverride, Qt::Key_C, QKeySequence(QKeySequence::Copy)[0].keyboardModifiers(), "c");
+            key.ignore();
+            QApplication::sendEvent(input, &key);
+            std::printf("COPYKEY claimed=%d\n", key.isAccepted());
+            std::fflush(stdout);
+        });
+
     // --menu "View>Mouse Pointer" (tests): that menu item (submenus too: "View>Sound Output>System default"), 1.5 s after start; prints MENU, the item, whether it is
     // now checked, whether the mouse pointer is hidden and the status bar's message
     for (int i = 0; i + 1 < args.size(); ++i) {

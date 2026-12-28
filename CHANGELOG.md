@@ -3,6 +3,12 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.23.1 - 2026-12-29
+
+- **Ctrl+C** (Cmd+C on macOS) copies the text you selected in the game output again. The input
+  bar kept the key for itself while it had nothing selected, so nothing was copied (right-click
+  > Copy worked). Text selected in the input bar is still what Ctrl+C copies there.
+
 ## 0.23.0 - 2026-12-29
 
 - **View > Sound Output**: pick where Murmur's sounds play (speakers, headphones, a screen's

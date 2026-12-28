@@ -194,7 +194,7 @@ touch_scroll=on" session 12 --offline --exec '\\\for i = 1, 300 do Note("line " 
 # before it lets go. It read 0.1 s before the last move: on a busy machine the moves came late and the check failed.
 # GetCommandList: the input bar's history, newest first; DoCommand("RepeatLastCommand") sends the newest again (the
 # world alias "wal" shows it) and leaves the input bar alone
-session 13 --offline --type "wal one" --type "wal two" \
+session 13 --offline --copy-key --type "wal one" --type "wal two" \
   --exec '\\\local t = GetCommandList(0); Note("CMDLIST " .. table.concat(t, "|") .. " " .. #GetCommandList(1)); SetCommand("keep"); Note("REPEAT " .. DoCommand("RepeatLastCommand")); DoAfterSpecial(0.5, [[Note("INPUT " .. GetCommand())]], 12)'
 # touch_scroll on a spot that drags and takes the wheel (the splitscreen's bar): held 0.7 s, the finger drags it;
 # a swipe scrolls it and never presses it
@@ -436,6 +436,7 @@ check "plugin test: a call defined nowhere is named, a local one is not" 'grep -
 check "plugin test: another plugin it loads is refused and named" 'grep -q "not loaded in a test.*: aard_GMCP_handler.xml$" "$T/check2.out"'
 check "plugin test: a faked function is named" 'grep -q "accepts but ignores.*SetCommandWindowWidth" "$T/check2.out"'
 check "View > Mouse Pointer: shows it when murmur.ini hides it, saved; window.ini wins next time" 'grep -qxF "MENU View>Mouse Pointer checked=1 hidden=0 status=" "$T/client9.out" && grep -qx "mouse_pointer=on" "$T/pointer9.txt" && grep -qxF "MENU View>Mouse Pointer checked=0 hidden=1 status=" "$T/client10.out" && grep -qx "mouse_pointer=off" "$T/pointer10.txt"'
+check "Ctrl+C (Cmd+C) with the input bar focused and empty: the input bar leaves it to Edit > Copy (copies the output)" 'grep -qxF "COPYKEY claimed=0" "$T/client13.out"'
 check "View > Sound Output: the pick plays a click, says so in the output and status bar, saved in window.ini" 'grep -qE "^MENU View>Sound Output>System default checked=1 .*status=Sound output: System default \\(.*\\)\\. A click plays there now\\.$" "$T/client9.out" && grep -qE "^\\[murmur\\] Sound output: System default \\(.*\\)\\. A click plays there now\\.$" "$T/client9.out" && grep -qx "output=" "$T/output9.txt"'
 check "View > Sound Output: a saved output that is not there now is named in the menu" 'grep -qF "MENU View>Sound Output>(the picked output is not there" "$T/client10.out"'
 check "Plugins > Save Plugin State: says so in the output (the phone shows no status bar) and in the status bar" 'grep -qxF "[murmur] Plugin state saved." "$T/client9.out" && grep -qxF "MENU Plugins>Save Plugin State checked=0 hidden=0 status=Plugin state saved." "$T/client9.out"'
