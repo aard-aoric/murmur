@@ -217,6 +217,7 @@ list: for a load that lasts, use Add....
 | `src/LuaApi.*` | the MUSHclient functions (`Note`, `CallPlugin`, ...) |
 | `src/LuaView.cpp` | command line, output selection, scrolling, `Accelerator`, status bar, fonts |
 | `src/LuaWindows.cpp` | `Window*`, options, sounds, logging, line info |
+| `src/SoundService.*` | macOS: notices when the system restarts its sound service, so sounds play again |
 | `src/LuaAsync.cpp` | `llthreads2` for the package's `async.lua` (background HTTP) |
 | `src/LuaRex.cpp` | the `rex` (PCRE) library |
 | `src/LuaData.cpp` | `Array*` (each plugin's own) and `Database*` (SQLite, shared by the world) |
