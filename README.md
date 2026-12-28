@@ -147,8 +147,8 @@ Menus, settings, aliases and triggers, keys, plugins and testing a plugin: see [
   `WindowTransformImage`, `WindowMergeImageAlpha`, `WindowGetImageAlpha`.
 - Logging: no HTML or raw logs, no file preamble/postamble or line postambles, no File > Log Session
   menu (scripts log with `OpenLog`; Configure > Logging has the rest).
-- r2382's synthetic input bar (a multi-line command box): the layout plugin says so at start and
-  you keep the normal input line.
+- r2382's floating input bar (`aard input`) works, but with one line: Murmur's input bar does not
+  wrap a long command onto more lines as MUSHclient's does.
 - MUSHclient script functions not there yet (a plugin that calls one gets a Lua error):
   - chat between clients (`Chat*`, `GetChatList`, ...);
   - MUSHclient's own auto-mapper and speed walk helpers (`AddToMapper`, `EnableMapping`,
