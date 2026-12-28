@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 # Murmur's version: here only (CHANGELOG.md headings and the git tags vX.Y.Z follow it)
-project(Murmur VERSION 0.21.3 LANGUAGES C CXX)
+project(Murmur VERSION 0.21.4 LANGUAGES C CXX)
 
 # LuaJIT's own makefile: macOS needs a deployment target, Linux position-independent code (the
 # executable is PIE there)
@@ -82,6 +82,7 @@ add_executable(Murmur MACOSX_BUNDLE
     src/LuaApi.cpp src/LuaApi.h
     src/LuaUtil.cpp src/LuaUtil.h
     src/LuaWindows.cpp
+    src/SoundService.cpp src/SoundService.h
     src/LuaRex.cpp
     src/LuaView.cpp
     src/LuaAsync.cpp
@@ -103,3 +104,6 @@ set_target_properties(Murmur PROPERTIES MACOSX_BUNDLE_SHORT_VERSION_STRING ${PRO
                                         MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
                                         MACOSX_BUNDLE_GUI_IDENTIFIER io.github.aard-aoric.murmur)
 target_link_libraries(Murmur PRIVATE SQLite3::SQLite3 Qt6::Widgets Qt6::Network Qt6::Multimedia ZLIB::ZLIB lpeg lsqlite3 luasocket mushbits)
+if(APPLE)
+    target_link_libraries(Murmur PRIVATE "-framework CoreAudio")   # src/SoundService.cpp
+endif()

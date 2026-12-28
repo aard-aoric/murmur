@@ -6,6 +6,7 @@
 #include "WinCompat.h"
 #include "MiniWindow.h"
 #include "Plugin.h"
+#include "SoundService.h"
 #include "World.h"
 
 #include <QBuffer>
@@ -768,6 +769,10 @@ int L_PlaySound(lua_State *L)
         for (int i = 0; i < 10; ++i)
             if (!soundBusy(soundBuffers[i])) { buffer = i + 1; break; }
     }
+    // When macOS restarts its sound service (after a sound problem, or sudo killall coreaudiod), Qt's
+    // players stay on the old one and every sound is silent. Qt shares one audio engine per output among
+    // all players and keeps it while any player lives, so all of them go: the next sound starts a new one.
+    watchSoundService([] { for (QSoundEffect *&fx : soundBuffers) { delete fx; fx = nullptr; } });
     QSoundEffect *&fx = soundBuffers[buffer - 1];
     if (!fx) {
         fx = new QSoundEffect(world(L));

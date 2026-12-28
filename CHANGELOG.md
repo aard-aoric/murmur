@@ -3,6 +3,12 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.21.4 - 2026-12-28
+
+- macOS: when the system restarted its sound service (it can do this after a sound problem; to
+  try it: `sudo killall coreaudiod`), every sound stayed silent until Murmur was restarted.
+  Murmur now notices the restart, and the next sound plays.
+
 ## 0.21.3 - 2026-12-28
 
 - Linux: sounds now play through Qt's **GStreamer** backend when it is installed, instead of
