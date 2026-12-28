@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/">
         <file>templates/plugin.xml</file>
+        <file>sounds/test-click.wav</file>
     </qresource>
 </RCC>

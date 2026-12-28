@@ -28,6 +28,7 @@ which wins over the world file.
 | No hover text (touch screens: a tap is a hover too, and the tip covers a small screen) | | `[display]` `tooltips=off` |
 | No mouse pointer (touch screens: it stays where the last tap was, on the text) | **View > Mouse Pointer** (saved; wins over `murmur.ini`) | `[display]` `mouse_pointer=off` |
 | One-finger scrolling (touch screens): a drag scrolls the output, and in a miniwindow whatever the mouse wheel scrolls; taps still click, and a near miss (up to 12 px) hits the nearest button; moving and resizing still drag | | `[display]` `touch_scroll=on` |
+| No sound, or sound on the wrong speakers (Linux can pick a screen's HDMI): pick where sounds play; a short click plays there. A picked output that is unplugged: the default plays until it is back | **View > Sound Output** (saved; wins over `murmur.ini`) | `[sound]` `output=<id>` |
 | Sound cues for another program (a phone page that plays the sounds in a browser): each `PlaySound` and `StopSound` as a JSON line, and the input bar's place on the screen (`{"input":[x,y,w,h]}`, so a phone page can open the keyboard on a tap there); Murmur empties the file when it starts | | `[sound]` `cue_file=sound-cues.txt` |
 | Editor for the Plugins window's **Edit** and **New...** | | `[editor]` `command=code` (or `command=open -a BBEdit`) |
 
@@ -219,6 +220,7 @@ list: for a load that lasts, use Add....
 | `src/LuaView.cpp` | command line, output selection, scrolling, `Accelerator`, status bar, fonts |
 | `src/LuaWindows.cpp` | `Window*`, options, sounds, logging, line info |
 | `src/SoundService.*` | macOS: notices when the system restarts its sound service, so sounds play again |
+| `src/sounds/test-click.wav` | the click View > Sound Output plays (made for Murmur) |
 | `src/LuaAsync.cpp` | `llthreads2` for the package's `async.lua` (background HTTP) |
 | `src/LuaRex.cpp` | the `rex` (PCRE) library |
 | `src/LuaData.cpp` | `Array*` (each plugin's own) and `Database*` (SQLite, shared by the world) |

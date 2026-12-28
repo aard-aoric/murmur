@@ -169,10 +169,13 @@ touch_scroll=on" session 8 --click 110,110 --drag 110,104,110,119 --drag 110,104
 # View > Mouse Pointer: murmur.ini hides it (phone), the menu shows it again and saves that in window.ini, which
 # then wins over murmur.ini at the next start (the menu there starts checked, so it hides it again)
 INI_EXTRA="[display]
-mouse_pointer=off" session 9 --menu "View>Mouse Pointer" --menu "Plugins>Save Plugin State"
+mouse_pointer=off" session 9 --menu "View>Mouse Pointer" --menu "Plugins>Save Plugin State" --menu "View>Sound Output>System default"
 grep -s mouse_pointer "$T/window.ini" > "$T/pointer9.txt"
+grep -s "^output=" "$T/window.ini" > "$T/output9.txt"
+# a picked sound output that is not plugged in now: the menu says the default plays meanwhile
+sed -i.bak 's/^output=.*/output=no-such-device/' "$T/window.ini" && rm -f "$T/window.ini.bak"
 INI_EXTRA="[display]
-mouse_pointer=off" session 10 --menu "View>Mouse Pointer"
+mouse_pointer=off" session 10 --menu "View>Mouse Pointer" --menu "View>Sound Output>(the picked output is not there"
 grep -s mouse_pointer "$T/window.ini" > "$T/pointer10.txt"
 # touch_scroll on the output: a 120 px finger drag scrolls a few lines, not 120 (the scroll bar counts lines, the finger pixels;
 # 120, not 60: let go within 2 lines of the end, the output goes back to the end, 0.18.6)
@@ -433,6 +436,8 @@ check "plugin test: a call defined nowhere is named, a local one is not" 'grep -
 check "plugin test: another plugin it loads is refused and named" 'grep -q "not loaded in a test.*: aard_GMCP_handler.xml$" "$T/check2.out"'
 check "plugin test: a faked function is named" 'grep -q "accepts but ignores.*SetCommandWindowWidth" "$T/check2.out"'
 check "View > Mouse Pointer: shows it when murmur.ini hides it, saved; window.ini wins next time" 'grep -qxF "MENU View>Mouse Pointer checked=1 hidden=0 status=" "$T/client9.out" && grep -qx "mouse_pointer=on" "$T/pointer9.txt" && grep -qxF "MENU View>Mouse Pointer checked=0 hidden=1 status=" "$T/client10.out" && grep -qx "mouse_pointer=off" "$T/pointer10.txt"'
+check "View > Sound Output: the pick plays a click, says so in the output and status bar, saved in window.ini" 'grep -qE "^MENU View>Sound Output>System default checked=1 .*status=Sound output: System default \\(.*\\)\\. A click plays there now\\.$" "$T/client9.out" && grep -qE "^\\[murmur\\] Sound output: System default \\(.*\\)\\. A click plays there now\\.$" "$T/client9.out" && grep -qx "output=" "$T/output9.txt"'
+check "View > Sound Output: a saved output that is not there now is named in the menu" 'grep -qF "MENU View>Sound Output>(the picked output is not there" "$T/client10.out"'
 check "Plugins > Save Plugin State: says so in the output (the phone shows no status bar) and in the status bar" 'grep -qxF "[murmur] Plugin state saved." "$T/client9.out" && grep -qxF "MENU Plugins>Save Plugin State checked=0 hidden=0 status=Plugin state saved." "$T/client9.out"'
 check "no Lua errors"                      '! grep -qi "error" "$T/client1.out" "$T/client2.out"'
 exit $fail

@@ -257,21 +257,33 @@ int main(int argc, char *argv[])
         typeDelay += 100;
     }
 
-    // --menu "View>Mouse Pointer" (tests): that menu item, 1.5 s after start; prints MENU, the item, whether it is
+    // --menu "View>Mouse Pointer" (tests): that menu item (submenus too: "View>Sound Output>System default"), 1.5 s after start; prints MENU, the item, whether it is
     // now checked, whether the mouse pointer is hidden and the status bar's message
     for (int i = 0; i + 1 < args.size(); ++i) {
         if (args[i] != "--menu") continue;
         const QString path = args[i + 1];
         afterStart(1500, &window, [&window, path] {
-            for (QAction *menu : window.menuBar()->actions())
-                if (menu->menu() && menu->text().remove('&') == path.section('>', 0, 0))
-                    for (QAction *a : menu->menu()->actions())
-                        if (a->text().remove('&') == path.section('>', 1)) {
-                            a->trigger();
-                            std::printf("MENU %s checked=%d hidden=%d status=%s\n", qPrintable(path), a->isChecked(),
-                                        QApplication::overrideCursor() != nullptr, qPrintable(window.statusBar()->currentMessage()));
-                            std::fflush(stdout);
-                        }
+            // each step: an item of the menu so far, opened first (a submenu filled as it opens: View>Sound Output);
+            // the last step may be the start of the item's text ("View>Sound Output>System default")
+            const QStringList steps = path.split('>');
+            QList<QAction *> items = window.menuBar()->actions();
+            for (int s = 0; s < steps.size(); ++s) {
+                QAction *found = nullptr;
+                for (QAction *a : items)
+                    if (a->text().remove('&') == steps[s] || (s == steps.size() - 1 && a->text().remove('&').startsWith(steps[s])))
+                        { found = a; break; }
+                if (!found) break;
+                if (s < steps.size() - 1) {
+                    if (!found->menu()) break;
+                    emit found->menu()->aboutToShow();
+                    items = found->menu()->actions();
+                    continue;
+                }
+                found->trigger();
+                std::printf("MENU %s checked=%d hidden=%d status=%s\n", qPrintable(path), found->isChecked(),
+                            QApplication::overrideCursor() != nullptr, qPrintable(window.statusBar()->currentMessage()));
+                std::fflush(stdout);
+            }
         });
     }
 
@@ -341,6 +353,7 @@ int main(int argc, char *argv[])
         window.activateWindow();   // a screen with no window manager gives it no keyboard focus (see FitOnScreen)
     }
     world.skipPlugins = ini.value("plugins/skip").toStringList();
+    world.soundOutput = picked.value("sound/output", ini.value("sound/output")).toString().toUtf8();
     if (const QString cues = ini.value("sound/cue_file").toString(); !cues.isEmpty()) world.soundCueFile = inClient(cues);
     for (QString &s : world.skipPlugins) s = s.trimmed();
     // --check: only the plugin under test (and LoadPlugin refuses others, World::refusedPlugins).

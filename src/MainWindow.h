@@ -90,7 +90,8 @@ private:
     void showPointer(bool on);                   // View > Mouse Pointer (murmur.ini/window.ini mouse_pointer)
     void say(const QString &text);               // Murmur's own message: the output and the status bar
     void editConnection();                       // Connection Settings: host and port, kept in window.ini
-    void phoneSettings();                        // murmur.ini [display] scrollbar_width
+    void phoneSettings();
+    void soundOutputMenu(QMenu *menu);   // View > Sound Output                        // murmur.ini [display] scrollbar_width
     void inputRectCue();                         // [sound] cue_file: where the input bar is (the phone opens its keyboard on a tap there)
 
     World *m_world;

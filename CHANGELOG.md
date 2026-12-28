@@ -3,6 +3,15 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.23.0 - 2026-12-29
+
+- **View > Sound Output**: pick where Murmur's sounds play (speakers, headphones, a screen's
+  HDMI...). A short click plays on the one you pick, so you hear which it is; the choice is kept
+  for next time. Until now Murmur always used the system's default output, which on some Linux
+  PCs is one nobody hears. If the output you picked is unplugged, sounds play on the default
+  until it is back. The output window says which output you picked, and says so if the click
+  could not play there.
+
 ## 0.22.0 - 2026-12-29
 
 - Plugins window: a new **Commands** button lists the selected plugin's typed commands (its

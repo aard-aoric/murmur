@@ -29,6 +29,8 @@
 #include <QColorDialog>
 #include <QDir>
 #include <QScreen>
+#include <QAudioDevice>
+#include <QMediaDevices>
 #include <QSoundEffect>
 #include <QDesktopServices>
 #include <QFileInfo>
@@ -753,6 +755,26 @@ void soundCue(World *w, const QJsonObject &cue)
 }
 
 namespace {
+void dropSoundBuffers() { for (QSoundEffect *&fx : soundBuffers) { delete fx; fx = nullptr; } }
+}
+
+// The sound output (View > Sound Output): the device whose id the world keeps, else the system's default
+// (none picked, or the picked one is not plugged in now). Linux's default can be a screen's HDMI nobody hears.
+QAudioDevice soundOutput(const World *w)
+{
+    for (const QAudioDevice &d : QMediaDevices::audioOutputs())
+        if (d.id() == w->soundOutput) return d;
+    return QMediaDevices::defaultAudioOutput();
+}
+
+// A new output: every buffer goes, so the next sound starts on it.
+void setSoundOutput(World *w, const QByteArray &id)
+{
+    w->soundOutput = id;
+    dropSoundBuffers();
+}
+
+namespace {
 
 // A buffer is in use from play() until its sound ends. isPlaying() alone is false while the file
 // still loads, so two sounds started together (a campaign kill: Soundpack + other plugins) took
@@ -772,10 +794,10 @@ int L_PlaySound(lua_State *L)
     // When macOS restarts its sound service (after a sound problem, or sudo killall coreaudiod), Qt's
     // players stay on the old one and every sound is silent. Qt shares one audio engine per output among
     // all players and keeps it while any player lives, so all of them go: the next sound starts a new one.
-    watchSoundService([] { for (QSoundEffect *&fx : soundBuffers) { delete fx; fx = nullptr; } });
+    watchSoundService(dropSoundBuffers);
     QSoundEffect *&fx = soundBuffers[buffer - 1];
     if (!fx) {
-        fx = new QSoundEffect(world(L));
+        fx = new QSoundEffect(soundOutput(world(L)), world(L));
         QSoundEffect *effect = fx;
         QObject::connect(fx, &QSoundEffect::playingChanged, fx, [effect] { if (!effect->isPlaying()) effect->setProperty("busy", false); });
         QObject::connect(fx, &QSoundEffect::statusChanged, fx, [effect] { if (effect->status() == QSoundEffect::Error) effect->setProperty("busy", false); });

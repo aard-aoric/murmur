@@ -8,6 +8,10 @@
 #include "OutputArea.h"
 #include "Plugin.h"
 #include <QApplication>
+#include <QAudioDevice>
+#include <QSoundEffect>
+#include <QMediaDevices>
+#include <QActionGroup>
 #include <QCloseEvent>
 #include <QScreen>
 #include <QSettings>
@@ -193,6 +197,7 @@ MainWindow::MainWindow(World *world) : m_world(world)
     view->addActions({m_font, m_bigger, m_smaller});
     view->addSeparator();
     view->addAction(m_pointer);
+    soundOutputMenu(view->addMenu("Sound Output"));
     view->addSeparator();
     view->addAction(m_clearOutput);
     menuBar()->addMenu("Plugins")->addActions({m_pluginsAct, m_saveStateAct});
@@ -375,6 +380,47 @@ void MainWindow::phoneSettings()
 }
 
 void soundCue(World *w, const QJsonObject &cue);   // LuaWindows.cpp
+QAudioDevice soundOutput(const World *w);          // LuaWindows.cpp
+void setSoundOutput(World *w, const QByteArray &id);
+
+// View > Sound Output: the outputs as they are when the menu opens (headphones come and go). The pick is
+// saved in window.ini and a short click plays there, so the player hears which one it is.
+void MainWindow::soundOutputMenu(QMenu *menu)
+{
+    connect(menu, &QMenu::aboutToShow, this, [this, menu] {
+        menu->clear();
+        auto *group = new QActionGroup(menu);
+        const QAudioDevice now = soundOutput(m_world);
+        const auto add = [&](const QString &text, const QByteArray &id) {
+            QAction *a = menu->addAction(text, this, [this, text, id] {
+                QSettings picked(m_world->appDir + "window.ini", QSettings::IniFormat);
+                picked.setValue("sound/output", QString::fromUtf8(id));   // text, not @ByteArray(): a person may edit it
+                picked.sync();
+                setSoundOutput(m_world, id);
+                static QSoundEffect *click = nullptr;
+                delete click;
+                click = new QSoundEffect(soundOutput(m_world), this);
+                // Qt says why only in the terminal: the output window says that it failed, and where
+                connect(click, &QSoundEffect::statusChanged, this, [this, text, effect = click] {
+                    if (effect->status() == QSoundEffect::Error)
+                        say("Sound output: the click could not play on " + text + ".");
+                });
+                click->setSource(QUrl("qrc:/sounds/test-click.wav"));
+                click->setMuted(qEnvironmentVariableIsSet("MURMUR_MUTE"));   // tests
+                click->play();
+                say("Sound output: " + text + ". A click plays there now.");
+            });
+            a->setCheckable(true);
+            a->setChecked(m_world->soundOutput == id);
+            group->addAction(a);
+        };
+        add("System default (" + QMediaDevices::defaultAudioOutput().description() + ")", QByteArray());
+        for (const QAudioDevice &d : QMediaDevices::audioOutputs()) add(d.description(), d.id());
+        // a picked output that is not plugged in now: sounds go to the default until it is back
+        if (!m_world->soundOutput.isEmpty() && now.id() != m_world->soundOutput)
+            menu->addAction("(the picked output is not there now: using the default)")->setEnabled(false);
+    });
+}
 
 // The input bar's place on the screen (once, then on every change), in the cue file: the phone page opens the
 // phone's keyboard on a tap there (a browser may open it only inside a tap, and the bar is only pixels to it)
