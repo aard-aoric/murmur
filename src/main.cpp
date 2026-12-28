@@ -257,6 +257,21 @@ int main(int argc, char *argv[])
         typeDelay += 100;
     }
 
+    // Tests: --keys TEXT = typed key by key into whatever has the keyboard focus (as real typing; no Enter),
+    // 2.5 s after start: the input bar must keep the focus even with no height (the floating input bar)
+    for (int i = 0; i + 1 < args.size(); ++i) {
+        if (args[i] != "--keys") continue;
+        afterStart(2500, &window, [&window, text = args[i + 1]] {
+            window.activateWindow();
+            for (const QChar c : text) {
+                QWidget *target = QApplication::focusWidget();
+                if (!target) return;
+                QKeyEvent press(QEvent::KeyPress, 0, Qt::NoModifier, QString(c));
+                QApplication::sendEvent(target, &press);
+            }
+        });
+    }
+
     // --copy-key (tests): 2 s after start, with the input bar empty and focused: does it claim Ctrl+C (Cmd+C) for
     // itself? Qt asks the focused widget first; a ShortcutOverride it accepts keeps the key from Edit > Copy.
     // Prints COPYKEY claimed=0/1.

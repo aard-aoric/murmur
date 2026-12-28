@@ -33,7 +33,7 @@ public:
     virtual QPair<int, int> commandSelection() const = 0;  // 1-based first/last column (GetInfo 236/237)
     virtual int commandCursor() const = 0;                 // 1-based
     virtual bool commandFocused() const = 0;               // the input bar has the keyboard focus
-    virtual void setCommandHeight(int pixels) = 0;         // 0 hides it
+    virtual void setCommandHeight(int pixels) = 0;         // 0: no height, still focused (MUSHclient)
     virtual int commandHeight() const = 0;
     virtual void setStatus(const QString &text) = 0;
     virtual bool doCommand(const QString &name) = 0;       // menu commands: copy, paste, ActivateInputArea, ...

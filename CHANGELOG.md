@@ -3,6 +3,16 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.25.1 - 2026-12-29
+
+- The Aardwolf package's floating input bar (`aard input`) works: typing reaches it. The package
+  sets the input bar's height to 0 and shows what is typed in a window of its own; Murmur used to
+  hide the input bar then, so it lost the keyboard and typing went nowhere. Now it stays, with no
+  height, as in MUSHclient.
+- Plugins hear when the input bar changes, as in Fiendish's MUSHclient: `OnPluginCommandChanged`
+  (its text) and `OnPluginCommandSelectionChanged` (caret or selection). The floating input bar
+  redraws on them at once.
+
 ## 0.25.0 - 2026-12-29
 
 - Two functions from Fiendish's MUSHclient: `GetCommandCursorLine` (the input bar's line with the

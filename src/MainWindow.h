@@ -44,7 +44,7 @@ public:
     int commandCursor() const override { return m_input->cursorPosition() + 1; }
     bool commandFocused() const override { return m_input->hasFocus(); }
     void setCommandHeight(int pixels) override;
-    int commandHeight() const override { return m_input->isVisible() ? m_input->height() : 0; }
+    int commandHeight() const override { return m_input->height(); }
     void setStatus(const QString &text) override;
     bool doCommand(const QString &name) override;
     void setAccelerator(const QString &key, const QString &send, int sendTo, const QString &pluginId) override;

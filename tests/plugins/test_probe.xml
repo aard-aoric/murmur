@@ -130,6 +130,10 @@ function OnPluginScreendraw(kind, log, text)
   end
 end
 
+-- the input bar's text / caret changed (Fiendish's fork; the package's floating input bar redraws on them)
+function OnPluginCommandChanged() SetVariable("cmd_changed", (tonumber(GetVariable("cmd_changed")) or 0) + 1) end
+function OnPluginCommandSelectionChanged() SetVariable("sel_changed", (tonumber(GetVariable("sel_changed")) or 0) + 1) end
+
 -- typed lines pass OnPluginCommandEntered first (e.g. an idle check counting typed input); a string result replaces the line
 function OnPluginCommandEntered(text)
   if text == "rewriteme" then return "rewritten" end

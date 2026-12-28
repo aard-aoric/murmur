@@ -285,6 +285,18 @@ MainWindow::MainWindow(World *world) : m_world(world)
         }
         sendTyped(typed, true);
     });
+    // As Fiendish's fork: plugins hear when the input bar's text or caret/selection changes (never
+    // from inside the same callback: a plugin that changes the command there would recurse)
+    static bool inText = false, inSelection = false;
+    const auto notify = [this](const char *callback, bool &busy) {
+        if (busy) return;
+        busy = true;
+        m_world->callAll(callback, {});
+        busy = false;
+    };
+    connect(m_input, &QLineEdit::textChanged, this, [notify] { notify("OnPluginCommandChanged", inText); });
+    connect(m_input, &QLineEdit::cursorPositionChanged, this, [notify] { notify("OnPluginCommandSelectionChanged", inSelection); });
+    connect(m_input, &QLineEdit::selectionChanged, this, [notify] { notify("OnPluginCommandSelectionChanged", inSelection); });
     phoneSettings();
     m_input->setFocus();
     applyWorldKeys();
@@ -828,10 +840,11 @@ QPair<int, int> MainWindow::commandSelection() const
 
 void MainWindow::setCommandHeight(int pixels)
 {
-    m_input->setVisible(pixels > 0);
-    // plugins size it for MUSHclient's Windows edit box (font height + 4); ours has more
+    // 0: no height but still there and focused, as in MUSHclient, so typing still reaches it (the
+    // Aardwolf package's floating input bar shows what is typed in a miniwindow of its own).
+    // Plugins size it for MUSHclient's Windows edit box (font height + 4); ours has more
     // padding and border, so never go below what it needs to show the whole line (descenders)
-    if (pixels > 0) m_input->setFixedHeight(qMax(pixels, m_input->minimumSizeHint().height()));
+    m_input->setFixedHeight(pixels > 0 ? qMax(pixels, m_input->minimumSizeHint().height()) : 0);
 }
 
 void MainWindow::setStatus(const QString &text)
