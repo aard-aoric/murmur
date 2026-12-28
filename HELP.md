@@ -134,6 +134,9 @@ bottom, Cmd/Ctrl F and G), the font items and Plugins....
 - **Macros:** the F-keys and the named macros' keys (Ctrl+L look, ...) set in **Configure > Macros...**.
   Ctrl is the Control key, also on macOS (not Command). On a Mac laptop, hold Fn for the F-keys,
   unless they are set as standard function keys in the keyboard settings.
+- **Ctrl with the mouse in plugin windows:** on a Mac, hold Cmd where a plugin says Ctrl+click or
+  Ctrl+drag; the Control key does not count there. For example the Aardwolf package's floating
+  input bar (`aard input`): Cmd+drag moves it, once `aard layout unlock` allows moving windows.
 - **Plugin keys:** plugins bind keys with `Accelerator`. A plugin's key wins over the keypad and
   the macros;
   `RestoreAccelerator` gives it back.
