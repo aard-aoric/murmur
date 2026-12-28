@@ -42,6 +42,7 @@ public:
     void selectCommand(int first, int last) override;
     QPair<int, int> commandSelection() const override;
     int commandCursor() const override { return m_input->cursorPosition() + 1; }
+    bool commandFocused() const override { return m_input->hasFocus(); }
     void setCommandHeight(int pixels) override;
     int commandHeight() const override { return m_input->isVisible() ? m_input->height() : 0; }
     void setStatus(const QString &text) override;

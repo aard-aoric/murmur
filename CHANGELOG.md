@@ -3,6 +3,14 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.25.0 - 2026-12-29
+
+- Two functions from Fiendish's MUSHclient: `GetCommandCursorLine` (the input bar's line with the
+  caret, 0 when it is not focused) and `GetCommandLineStarts` (where each line of the input bar
+  starts). The Aardwolf package r2378 and later needs them for its floating input bar
+  (`aard_layout.xml`), which otherwise says "Synthetic input bar unavailable". Murmur's input bar
+  is one line, so they return 1 and `{1}`.
+
 ## 0.24.0 - 2026-12-29
 
 - Linux: **View > Sound Output > paplay** (the last line, where `paplay` is installed) plays

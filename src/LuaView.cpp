@@ -40,6 +40,11 @@ int L_SetCommandSelection(lua_State *L)
     return pushCode(L, ec("eOK"));
 }
 int L_GetCommandCursorPosition(lua_State *L) { lua_pushnumber(L, view(L) ? view(L)->commandCursor() : 1); return 1; }
+// Fiendish's fork (r2378+): the input bar's visual line with the caret, 0 when it is not focused.
+// Murmur's input bar is one line, so it is 1 then.
+int L_GetCommandCursorLine(lua_State *L) { lua_pushnumber(L, view(L) && view(L)->commandFocused() ? 1 : 0); return 1; }
+// Fiendish's fork: 1-based byte positions where each visual line of GetCommand() starts: one line here
+int L_GetCommandLineStarts(lua_State *L) { lua_newtable(L); lua_pushnumber(L, 1); lua_rawseti(L, -2, 1); return 1; }
 int L_SetCommandWindowHeight(lua_State *L)
 {
     if (view(L)) view(L)->setCommandHeight(int(optLong(L, 1)));
@@ -389,7 +394,8 @@ int L_GetNotepadWindowPosition(lua_State *L)
 
 const luaL_Reg kViewLib[] = {
     {"GetCommand", L_GetCommand}, {"GetCommandList", L_GetCommandList}, {"PasteCommand", L_PasteCommand}, {"SetCommandSelection", L_SetCommandSelection},
-    {"GetCommandCursorPosition", L_GetCommandCursorPosition}, {"SetCommandWindowHeight", L_SetCommandWindowHeight},
+    {"GetCommandCursorPosition", L_GetCommandCursorPosition}, {"GetCommandCursorLine", L_GetCommandCursorLine},
+    {"GetCommandLineStarts", L_GetCommandLineStarts}, {"SetCommandWindowHeight", L_SetCommandWindowHeight},
     {"GetCommandWindowDesiredHeight", L_GetCommandWindowDesiredHeight},
     {"SetCommandWindowAutoResizeSuppressed", L_okOnly}, {"SetCommandWindowWidth", L_okOnly},
     {"DoCommand", L_DoCommand}, {"Accelerator", L_Accelerator}, {"AcceleratorTo", L_AcceleratorTo}, {"RestoreAccelerator", L_RestoreAccelerator},
