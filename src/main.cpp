@@ -369,6 +369,7 @@ int main(int argc, char *argv[])
     }
     world.skipPlugins = ini.value("plugins/skip").toStringList();
     world.soundOutput = picked.value("sound/output", ini.value("sound/output")).toString().toUtf8();
+    world.soundPlayer = picked.value("sound/player", ini.value("sound/player")).toString();
     if (const QString cues = ini.value("sound/cue_file").toString(); !cues.isEmpty()) world.soundCueFile = inClient(cues);
     for (QString &s : world.skipPlugins) s = s.trimmed();
     // --check: only the plugin under test (and LoadPlugin refuses others, World::refusedPlugins).

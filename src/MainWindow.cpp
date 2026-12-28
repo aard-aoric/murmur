@@ -8,6 +8,8 @@
 #include "OutputArea.h"
 #include "Plugin.h"
 #include <QApplication>
+#include <QFileInfo>
+#include <QStandardPaths>
 #include <QAudioDevice>
 #include <QSoundEffect>
 #include <QMediaDevices>
@@ -385,44 +387,49 @@ void MainWindow::phoneSettings()
 
 void soundCue(World *w, const QJsonObject &cue);   // LuaWindows.cpp
 QAudioDevice soundOutput(const World *w);          // LuaWindows.cpp
-void setSoundOutput(World *w, const QByteArray &id);
+void setSoundOutput(World *w, const QByteArray &id, const QString &player);
+void playTestClick(World *w, QObject *owner, const std::function<void(const QString &)> &failed);
 
-// View > Sound Output: the outputs as they are when the menu opens (headphones come and go). The pick is
-// saved in window.ini and a short click plays there, so the player hears which one it is.
+// View > Sound Output: the outputs as they are when the menu opens (headphones come and go), and on Linux paplay,
+// for PCs where Qt plays and nothing is heard. The pick is saved in window.ini and a short click plays there, so the
+// player hears which one it is; the output says so, and says when the click could not play.
 void MainWindow::soundOutputMenu(QMenu *menu)
 {
     connect(menu, &QMenu::aboutToShow, this, [this, menu] {
         menu->clear();
         auto *group = new QActionGroup(menu);
-        const QAudioDevice now = soundOutput(m_world);
-        const auto add = [&](const QString &text, const QByteArray &id) {
-            QAction *a = menu->addAction(text, this, [this, text, id] {
+        const auto add = [&](const QString &text, const QByteArray &id, const QString &player) {
+            QAction *a = menu->addAction(text, this, [this, text, id, player] {
                 QSettings picked(m_world->appDir + "window.ini", QSettings::IniFormat);
                 picked.setValue("sound/output", QString::fromUtf8(id));   // text, not @ByteArray(): a person may edit it
+                picked.setValue("sound/player", player);
                 picked.sync();
-                setSoundOutput(m_world, id);
-                static QSoundEffect *click = nullptr;
-                delete click;
-                click = new QSoundEffect(soundOutput(m_world), this);
-                // Qt says why only in the terminal: the output window says that it failed, and where
-                connect(click, &QSoundEffect::statusChanged, this, [this, text, effect = click] {
-                    if (effect->status() == QSoundEffect::Error)
-                        say("Sound output: the click could not play on " + text + ".");
-                });
-                click->setSource(QUrl("qrc:/sounds/test-click.wav"));
-                click->setMuted(qEnvironmentVariableIsSet("MURMUR_MUTE"));   // tests
-                click->play();
+                setSoundOutput(m_world, id, player);
                 say("Sound output: " + text + ". A click plays there now.");
+                playTestClick(m_world, this, [this, text](const QString &why) {
+                    say("Sound output: the click could not play on " + text + (why.isEmpty() ? "." : ": " + why));
+                });
             });
             a->setCheckable(true);
-            a->setChecked(m_world->soundOutput == id);
+            a->setChecked(m_world->soundPlayer == player && (!player.isEmpty() || m_world->soundOutput == id));
             group->addAction(a);
         };
-        add("System default (" + QMediaDevices::defaultAudioOutput().description() + ")", QByteArray());
-        for (const QAudioDevice &d : QMediaDevices::audioOutputs()) add(d.description(), d.id());
+        add("System default (" + QMediaDevices::defaultAudioOutput().description() + ")", QByteArray(), QString());
+        for (const QAudioDevice &d : QMediaDevices::audioOutputs()) add(d.description(), d.id(), QString());
         // a picked output that is not plugged in now: sounds go to the default until it is back
-        if (!m_world->soundOutput.isEmpty() && now.id() != m_world->soundOutput)
+        if (m_world->soundPlayer.isEmpty() && !m_world->soundOutput.isEmpty() && soundOutput(m_world).id() != m_world->soundOutput)
             menu->addAction("(the picked output is not there now: using the default)")->setEnabled(false);
+#ifdef Q_OS_LINUX
+        const bool onLinux = true;
+#else
+        const bool onLinux = false;
+#endif
+        // paplay where it is installed (Linux), or the player murmur.ini names (tests: a stand-in that logs)
+        const QString player = m_world->soundPlayer.isEmpty() ? QString("paplay") : m_world->soundPlayer;
+        if ((onLinux && !QStandardPaths::findExecutable(player).isEmpty()) || !m_world->soundPlayer.isEmpty()) {
+            menu->addSeparator();
+            add(QFileInfo(player).fileName() + ": the system's sound (when Murmur is silent)", QByteArray(), player);
+        }
     });
 }
 

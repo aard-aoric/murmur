@@ -31,6 +31,7 @@
 #include <QScreen>
 #include <QAudioDevice>
 #include <QMediaDevices>
+#include <QProcess>
 #include <QSoundEffect>
 #include <QDesktopServices>
 #include <QFileInfo>
@@ -735,6 +736,7 @@ int L_FlushLog(lua_State *L) { if (world(L)->log) world(L)->log->flush(); return
 // --- sounds: 10 buffers as in MUSHclient; .wav files, relative names are in the sounds folder
 
 QSoundEffect *soundBuffers[10] = {};
+QProcess *soundPlayers[10] = {};   // with [sound] player=paplay: each buffer's sound is that program, not Qt
 
 } // namespace
 
@@ -756,6 +758,29 @@ void soundCue(World *w, const QJsonObject &cue)
 
 namespace {
 void dropSoundBuffers() { for (QSoundEffect *&fx : soundBuffers) { delete fx; fx = nullptr; } }
+
+// View > Sound Output's last choice, for Linux PCs where Qt plays and nothing is heard (28 Dec, Arch: every output
+// silent, no error, while paplay and Wine played): each sound is a run of paplay (PulseAudio's player, PipeWire
+// too), to the system's default output. Its --volume is PulseAudio's scale: 65536 = full, cubic in loudness.
+QProcess *runPlayer(World *w, const QString &file, bool loop, double db)
+{
+    auto *p = new QProcess(w);
+    p->setProgram(w->soundPlayer);
+    p->setArguments({"--volume=" + QString::number(qRound(std::cbrt(std::pow(10.0, db / 20.0)) * 65536)), file});
+    p->setProperty("loop", loop);
+    QObject::connect(p, &QProcess::finished, p, [p] { if (p->property("loop").toBool()) p->start(); });
+    p->start();
+    return p;
+}
+void stopPlayer(int i)   // the buffer stays, stopped (GetSoundStatus 0, as a stopped Qt sound)
+{
+    if (QProcess *p = soundPlayers[i]; p && p->state() != QProcess::NotRunning) {
+        p->setProperty("loop", false);
+        p->kill();
+        p->waitForFinished(200);
+    }
+}
+bool playerBusy(int i) { return soundPlayers[i] && soundPlayers[i]->state() != QProcess::NotRunning; }
 }
 
 // The sound output (View > Sound Output): the device whose id the world keeps, else the system's default
@@ -767,11 +792,42 @@ QAudioDevice soundOutput(const World *w)
     return QMediaDevices::defaultAudioOutput();
 }
 
-// A new output: every buffer goes, so the next sound starts on it.
-void setSoundOutput(World *w, const QByteArray &id)
+// A new output (player: paplay, or empty for Qt on the output id): every buffer goes, so the next sound starts on it.
+void setSoundOutput(World *w, const QByteArray &id, const QString &player)
 {
     w->soundOutput = id;
+    w->soundPlayer = player;
     dropSoundBuffers();
+}
+
+// View > Sound Output's click, where sounds play now; failed(why) when it cannot play
+void playTestClick(World *w, QObject *owner, const std::function<void(const QString &)> &failed)
+{
+    static QObject *click = nullptr;
+    delete click;
+    if (!w->soundPlayer.isEmpty()) {
+        const QString file = QDir::tempPath() + "/murmur-test-click.wav";   // a program cannot read Murmur's built-in files
+        if (!QFileInfo::exists(file)) QFile::copy(":/sounds/test-click.wav", file);
+        QProcess *p = runPlayer(w, file, false, 0);
+        p->setParent(owner);
+        QObject::connect(p, &QProcess::errorOccurred, owner, [failed, name = w->soundPlayer](QProcess::ProcessError e) {
+            if (e == QProcess::FailedToStart) failed(name + " is not installed");
+        });
+        QObject::connect(p, &QProcess::finished, owner, [failed, p, name = w->soundPlayer](int code, QProcess::ExitStatus status) {
+            if (status == QProcess::NormalExit && code != 0)
+                failed(name + " said: " + QString::fromLocal8Bit(p->readAllStandardError()).trimmed());
+        });
+        click = p;
+        return;
+    }
+    auto *fx = new QSoundEffect(soundOutput(w), owner);
+    QObject::connect(fx, &QSoundEffect::statusChanged, owner, [fx, failed] {
+        if (fx->status() == QSoundEffect::Error) failed("");
+    });
+    fx->setSource(QUrl("qrc:/sounds/test-click.wav"));
+    fx->setMuted(qEnvironmentVariableIsSet("MURMUR_MUTE"));   // tests
+    fx->play();
+    click = fx;
 }
 
 namespace {
@@ -784,42 +840,57 @@ bool soundBusy(const QSoundEffect *fx) { return fx && (fx->isPlaying() || fx->pr
 // PlaySound(buffer 0-10, file, loop, volume -100..0 dB, pan): buffer 0 = the first free one
 int L_PlaySound(lua_State *L)
 {
+    World *w = world(L);
     int buffer = int(optLong(L, 1));
     if (buffer < 0 || buffer > 10) return pushCode(L, ec("eBadParameter"));
     if (buffer == 0) {
         buffer = 1;
         for (int i = 0; i < 10; ++i)
-            if (!soundBusy(soundBuffers[i])) { buffer = i + 1; break; }
-    }
-    // When macOS restarts its sound service (after a sound problem, or sudo killall coreaudiod), Qt's
-    // players stay on the old one and every sound is silent. Qt shares one audio engine per output among
-    // all players and keeps it while any player lives, so all of them go: the next sound starts a new one.
-    watchSoundService(dropSoundBuffers);
-    QSoundEffect *&fx = soundBuffers[buffer - 1];
-    if (!fx) {
-        fx = new QSoundEffect(soundOutput(world(L)), world(L));
-        QSoundEffect *effect = fx;
-        QObject::connect(fx, &QSoundEffect::playingChanged, fx, [effect] { if (!effect->isPlaying()) effect->setProperty("busy", false); });
-        QObject::connect(fx, &QSoundEffect::statusChanged, fx, [effect] { if (effect->status() == QSoundEffect::Error) effect->setProperty("busy", false); });
+            if (!soundBusy(soundBuffers[i]) && !playerBusy(i)) { buffer = i + 1; break; }
     }
     QString file = optStr(L, 2).replace('\\', '/');
     if (!file.isEmpty()) {
-        if (QFileInfo(file).isRelative()) file = world(L)->appDir + "sounds/" + file;
+        if (QFileInfo(file).isRelative()) file = w->appDir + "sounds/" + file;
         file = onDisk(file);
         if (!QFileInfo::exists(file)) return pushCode(L, ec("eFileNotFound"));
-        fx->stop();
-        fx->setSource(QUrl::fromLocalFile(file));
     }
-    fx->setLoopCount(optBool(L, 3) ? QSoundEffect::Infinite : 1);
-    fx->setVolume(float(std::pow(10.0, qBound(-100.0, luaL_optnumber(L, 4, 0), 0.0) / 20.0)));
-    fx->setMuted(qEnvironmentVariableIsSet("MURMUR_MUTE"));   // tests: plays (status, buffers) but silent
+    const bool loop = optBool(L, 3);
+    const double db = qBound(-100.0, luaL_optnumber(L, 4, 0), 0.0);
+    if (!w->soundPlayer.isEmpty()) {   // paplay: a file to play (no file = a volume change, which a running paplay cannot take)
+        if (!file.isEmpty()) {
+            stopPlayer(buffer - 1);
+            delete soundPlayers[buffer - 1];
+            soundPlayers[buffer - 1] = runPlayer(w, file, loop, db);
+        }
+    } else {
+        // When macOS restarts its sound service (after a sound problem, or sudo killall coreaudiod), Qt's
+        // players stay on the old one and every sound is silent. Qt shares one audio engine per output among
+        // all players and keeps it while any player lives, so all of them go: the next sound starts a new one.
+        watchSoundService(dropSoundBuffers);
+        QSoundEffect *&fx = soundBuffers[buffer - 1];
+        if (!fx) {
+            fx = new QSoundEffect(soundOutput(w), w);
+            QSoundEffect *effect = fx;
+            QObject::connect(fx, &QSoundEffect::playingChanged, fx, [effect] { if (!effect->isPlaying()) effect->setProperty("busy", false); });
+            QObject::connect(fx, &QSoundEffect::statusChanged, fx, [effect] { if (effect->status() == QSoundEffect::Error) effect->setProperty("busy", false); });
+        }
+        if (!file.isEmpty()) {
+            fx->stop();
+            fx->setSource(QUrl::fromLocalFile(file));
+        }
+        fx->setLoopCount(loop ? QSoundEffect::Infinite : 1);
+        fx->setVolume(float(std::pow(10.0, db / 20.0)));
+        fx->setMuted(qEnvironmentVariableIsSet("MURMUR_MUTE"));   // tests: plays (status, buffers) but silent
+        if (!file.isEmpty()) {
+            fx->setProperty("busy", true);
+            fx->play();
+        }
+    }
     if (!file.isEmpty()) {
-        fx->setProperty("busy", true);
-        fx->play();
         // the file relative to the client folder when it is inside it
-        const QString name = file.startsWith(world(L)->appDir) ? file.mid(world(L)->appDir.size()) : file;
-        soundCue(world(L), {{"play", name}, {"buffer", buffer}, {"loop", fx->loopCount() == QSoundEffect::Infinite},
-                            {"volume", qBound(-100.0, luaL_optnumber(L, 4, 0), 0.0)}, {"pan", qBound(-100.0, luaL_optnumber(L, 5, 0), 100.0)}});
+        const QString name = file.startsWith(w->appDir) ? file.mid(w->appDir.size()) : file;
+        soundCue(w, {{"play", name}, {"buffer", buffer}, {"loop", loop},
+                     {"volume", db}, {"pan", qBound(-100.0, luaL_optnumber(L, 5, 0), 100.0)}});
     }
     return pushCode(L, ec("eOK"));
 }
@@ -834,7 +905,10 @@ int L_StopSound(lua_State *L)
 {
     const int buffer = int(optLong(L, 1));
     for (int i = 0; i < 10; ++i)
-        if (soundBuffers[i] && (buffer == 0 || buffer == i + 1)) { soundBuffers[i]->stop(); soundBuffers[i]->setProperty("busy", false); }
+        if (buffer == 0 || buffer == i + 1) {
+            if (soundBuffers[i]) { soundBuffers[i]->stop(); soundBuffers[i]->setProperty("busy", false); }
+            stopPlayer(i);
+        }
     soundCue(world(L), {{"stop", buffer}});   // 0 = all
     return pushCode(L, ec("eOK"));
 }
@@ -842,8 +916,9 @@ int L_GetSoundStatus(lua_State *L)   // -1 bad buffer, -2 free, 0 stopped, 1 pla
 {
     const int buffer = int(optLong(L, 1));
     if (buffer < 1 || buffer > 10) { lua_pushnumber(L, -1); return 1; }
+    if (playerBusy(buffer - 1)) { lua_pushnumber(L, soundPlayers[buffer - 1]->property("loop").toBool() ? 2 : 1); return 1; }
     QSoundEffect *fx = soundBuffers[buffer - 1];
-    lua_pushnumber(L, !fx ? -2 : !soundBusy(fx) ? 0 : fx->loopCount() == QSoundEffect::Infinite ? 2 : 1);
+    lua_pushnumber(L, !fx ? (soundPlayers[buffer - 1] ? 0 : -2) : !soundBusy(fx) ? 0 : fx->loopCount() == QSoundEffect::Infinite ? 2 : 1);
     return 1;
 }
 

@@ -3,6 +3,15 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.24.0 - 2026-12-29
+
+- Linux: **View > Sound Output > paplay** (the last line, where `paplay` is installed) plays
+  Murmur's sounds through `paplay`, the sound player of PulseAudio and PipeWire, instead of Qt.
+  For PCs where Murmur stays silent on every output although other programs play sound (a player
+  on Arch heard nothing from Murmur, while `paplay` and MUSHclient under Proton played fine).
+  Volume and looping work as before; left/right panning does not. In `murmur.ini`:
+  `[sound]` `player=paplay`.
+
 ## 0.23.1 - 2026-12-29
 
 - **Ctrl+C** (Cmd+C on macOS) copies the text you selected in the game output again. The input

@@ -166,6 +166,7 @@ public:
     static QString macroAccelerator(const QString &name);   // "F2+Shift" -> "Shift+F2", "look" -> "Ctrl+L"
     struct WorldKey { QString key, send; int sendTo; };      // sendTo 10 execute, 1 replace the command, -1 insert
     QList<WorldKey> worldKeys() const;         // the accelerators the world sets: keypad (when on) and macros
+    QString soundPlayer;                       // View > Sound Output (window.ini, else murmur.ini [sound] player=): paplay plays each sound, not Qt
     QByteArray soundOutput;                    // View > Sound Output (window.ini, else murmur.ini [sound] output=): a device id; empty = the default
     QString soundCueFile;                      // murmur.ini [sound] cue_file: each PlaySound / StopSound as a JSON line (phone relay)
                                                // and {"input": [x, y, w, h]}, the input bar on the screen
