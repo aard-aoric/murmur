@@ -22,7 +22,7 @@ support or fixes are promised.
 |---|---|
 | macOS, Apple Silicon | tested, played on daily |
 | Ubuntu 24.04, arm64 and x86_64 | offline tests pass; played live on arm64 in Docker (virtual screen, no sound) |
-| Arch | tested by a player: runs and plays; the keypad and F1/F6 macros were fixed in 0.21.2. Sound: Murmur crashed when a sound played, and with GStreamer (0.21.3) stayed silent on every output; **View > Sound Output > paplay** (0.24.0) plays the sounds. Whether the crashes are gone for good is still being tested |
+| Arch | tested by a player: runs and plays; the keypad and F1/F6 macros were fixed in 0.21.2. Sound: Murmur crashed when a sound played, and with GStreamer (0.21.3) stayed silent on every output; **View > Sound Output > paplay** (0.24.0) plays the sounds. A day of play with paplay since then: stable, no crashes so far (player report, 29 Dec) |
 | macOS on Intel, Fedora | **untested**: the scripts are written but never run. If you try one, please open an issue saying whether it worked |
 
 With a VNC viewer such as noVNC, a Linux setup can be played from a phone's browser: how to set it
