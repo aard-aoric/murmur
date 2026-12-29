@@ -609,7 +609,7 @@ private:
 };
 
 // Logging (MUSHclient's Configure > Logging): the automatic log on connect, which lines go in, and
-// what goes in front of each line. File > Log Session's job is done by OpenLog (lg in CommanderX).
+// what goes in front of each line. File > Log Session's job is done by OpenLog.
 class LoggingPage : public Page {
 public:
     explicit LoggingPage(World *world) : m_world(world)
@@ -662,7 +662,7 @@ public:
             "In the file name <b>%N</b> is the world, <b>%P</b> the character, <b>%L</b> the logs folder; date "
             "codes such as <b>%Y-%m-%d</b> give a new file each day. A name without a folder is in the client "
             "folder. Before each line: time codes such as <b>[%H:%M:%S]</b>. "
-            "<b>lg</b> (CommanderX) still opens a log of its own by hand.");
+            "A plugin can still open a log of its own with OpenLog.");
         note->setWordWrap(true);
         auto *layout = new QVBoxLayout(this);
         layout->addLayout(form);

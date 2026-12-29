@@ -84,7 +84,7 @@ is off; filled in, Murmur opens that file each time it connects (before logging 
 headed with the world name and date. In the name `%N` is the world, `%P` the character, `%L` the logs
 folder, and date codes such as `%Y-%m-%d` give a new file each day: `%Laardwolf %Y-%m-%d.txt`. Also
 which lines go in (output; commands and notes are off unless set, as MUSHclient) and what goes before
-each line (`[%H:%M:%S] `). Scripts log by hand with `OpenLog` / `CloseLog` (`lg` in CommanderX).
+each line (`[%H:%M:%S] `). Scripts log by hand with `OpenLog` / `CloseLog`.
 
 **Configure > Connecting...**: the auto-login: character name, password, how to log in, and text
 to send after logging in. This is what Murmur types for you; your password in the game is changed
