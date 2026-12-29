@@ -260,9 +260,11 @@ INI_EXTRA="player=$T/fakeplay.sh" session 20 --offline --menu "View>Sound Output
 # (as a player who saw the package's one-time Welcome box: it would hold the keys)
 mkdir -p "$T/state" && printf '<muclient><variables><variable name="showGreeting3">0</variable></variables></muclient>\n' > "$T/state/$WORLD_ID-9f796334ab9ed476ef44f1dc-state.xml"
 session 21 --offline --keys zq --exec '\\\SetCommandWindowHeight(0) DoAfterSpecial(2.2, [[Note("FLOATKEYS " .. GetCommandCursorLine() .. " " .. GetCommand() .. " " .. tostring(tonumber(GetPluginVariable("aaaaaaaaaaaaaaaaaaaaaaaa", "cmd_changed")) > 0) .. " " .. tostring(tonumber(GetPluginVariable("aaaaaaaaaaaaaaaaaaaaaaaa", "sel_changed")) > 0))]], 12)'
-# the world file's ANSI colours (<colours><ansi>; not <printing><ansi>), then SetNormalColour saved back into it
-MCL_EXTRA='<colours><ansi><normal><colour seq="2" rgb="#102030" /></normal><bold><colour seq="2" rgb="lime" /></bold></ansi><custom><colour seq="1" text="red" back="blue" /></custom></colours><printing><ansi><normal><colour seq="3" rgb="white" /></normal></ansi></printing>' \
-  session 22 --offline --exec '\\\Note("ANSI " .. GetNormalColour(2) .. " " .. GetBoldColour(2) .. " " .. GetNormalColour(3) .. " " .. GetCustomColourText(1)) SetNormalColour(4, 0xFF0000)'
+# the world file's ANSI colours (<colours><ansi>; not <printing><ansi>), then SetNormalColour saved back into it;
+# variable names ignore case (a world file's Bag2 is @bag2, as MUSHclient)
+MCL_EXTRA='<colours><ansi><normal><colour seq="2" rgb="#102030" /></normal><bold><colour seq="2" rgb="lime" /></bold></ansi><custom><colour seq="1" text="red" back="blue" /></custom></colours><printing><ansi><normal><colour seq="3" rgb="white" /></normal></ansi></printing><variables><variable name="Bag2">123456</variable></variables><aliases><alias match="qhtest" enabled="y" expand_variables="y" send_to="2"><send>QH @bag2</send></alias></aliases>' \
+  session 22 --offline --exec '\\\Note("ANSI " .. GetNormalColour(2) .. " " .. GetBoldColour(2) .. " " .. GetNormalColour(3) .. " " .. GetCustomColourText(1)) SetNormalColour(4, 0xFF0000)' \
+  --exec qhtest --exec '\\\SetVariable("MiXed", "m") Note("VARCASE " .. GetVariable("BAG2") .. " " .. GetVariable("mixed") .. " " .. tostring(GetVariableList().mixed) .. " " .. tostring(GetVariableList().MiXed))'
 cp "$T/test.mcl" "$T/saved22.mcl"
 # the plugin test (--check; the Plugins window's Test button): New...'s template, and a broken plugin
 sed -e 's/@NAME@/HelloX/g' -e 's/@COMMAND@/hx/g' -e 's/@ID@/dddddddddddddddddddddddd/' \
@@ -455,6 +457,7 @@ check "plugin test: another plugin it loads is refused and named" 'grep -q "not 
 check "plugin test: a faked function is named" 'grep -q "accepts but ignores.*SetCommandWindowWidth" "$T/check2.out"'
 check "View > Mouse Pointer: shows it when murmur.ini hides it, saved; window.ini wins next time" 'grep -qxF "MENU View>Mouse Pointer checked=1 hidden=0 status=" "$T/client9.out" && grep -qx "mouse_pointer=on" "$T/pointer9.txt" && grep -qxF "MENU View>Mouse Pointer checked=0 hidden=1 status=" "$T/client10.out" && grep -qx "mouse_pointer=off" "$T/pointer10.txt"'
 check "ANSI colours: read from the world file's <colours><ansi> (not <printing>), saved back with SetNormalColour's change" 'grep -qxF "ANSI 3153936 65280 32768 255" "$T/client22.out" && grep -qF "<colour seq=\"2\" rgb=\"#102030\" />" "$T/saved22.mcl" && grep -qF "<colour seq=\"4\" rgb=\"blue\" />" "$T/saved22.mcl" && grep -qF "<colour seq=\"2\" rgb=\"lime\" />" "$T/saved22.mcl" && grep -qF "text=\"red\"" "$T/saved22.mcl" && grep -qF "<printing><ansi><normal><colour seq=\"3\" rgb=\"white\" />" "$T/saved22.mcl"'
+check "variable names ignore case: the world file's Bag2 is @bag2 and GetVariable(\"BAG2\"); listed in lower case" 'grep -qxF "QH 123456" "$T/client22.out" && grep -qxF "VARCASE 123456 m m nil" "$T/client22.out"'
 check "SetCommandWindowHeight(0) (floating input bar): the input bar keeps the focus, keys still reach it; OnPluginCommandChanged/SelectionChanged fire" 'grep -qE "^FLOATKEYS 1 \S*zq true true$" "$T/client21.out"'
 check "Ctrl+C (Cmd+C) with the input bar focused and empty: the input bar leaves it to Edit > Copy (copies the output)" 'grep -qxF "COPYKEY claimed=0" "$T/client13.out"'
 check "[sound] player=paplay: PlaySound runs it with paplay's volume (-20 dB = 30419 of 65536) and the file; StopSound ends it" 'grep -qF "PLAYER 1 0" "$T/client20.out" && grep -qE "^--volume=30419 .*/sounds/1beep.wav$" "$T/played.txt"'

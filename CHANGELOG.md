@@ -3,6 +3,13 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.26.1 - 2026-12-30
+
+- Variable names ignore case, as in MUSHclient: a world file's `Bag2` is `@bag2` in an alias and
+  `GetVariable("bag2")`. Before, `@bag2` found nothing there and the alias sent an empty value
+  (`get heal ` instead of `get heal 123456`). Names are kept in lower case, as MUSHclient keys them
+  (`GetVariableList`, saved files).
+
 ## 0.26.0 - 2026-12-30
 
 - **Configure > ANSI Colours...**: the 8 normal and 8 bold colours the game's colour codes show as,

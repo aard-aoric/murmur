@@ -47,7 +47,7 @@ bool Matcher::compile()
 QString Plugin::expandVariable(const QString &name, bool forMatch, bool regexp, bool forScript) const
 {
     const bool raw = name.startsWith('!');
-    const auto it = variables.find((raw ? name.mid(1) : name).toLower());
+    const auto it = variables.find(varKey(raw ? name.mid(1) : name));
     if (it == variables.end()) return {};
     const QString value = QString::fromUtf8(it.value());
     if (!forMatch) {
@@ -385,7 +385,7 @@ bool Plugin::parseXmlData(const QByteArray &data, const QString &path, QString *
             if (t.name.isEmpty()) t.name = LuaApi::uniqueName("timer");
             timers.append(t);
         } else if (tag == u"variable") {
-            const QString var = a.value("name").toString();
+            const QString var = varKey(a.value("name").toString());
             variables[var] = xml.readElementText().toUtf8();
         } else if (tag == u"script") {
             *script += xml.readElementText() + "\n";
@@ -446,7 +446,7 @@ void Plugin::loadState()
     while (!xml.atEnd()) {
         xml.readNext();
         if (xml.isStartElement() && xml.name() == u"variable") {
-            const QString var = xml.attributes().value("name").toString();
+            const QString var = varKey(xml.attributes().value("name").toString());
             variables[var] = xml.readElementText().toUtf8();
         }
     }

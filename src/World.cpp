@@ -501,10 +501,8 @@ QString World::exportXml(const Plugin *p, int type, const QString &name) const
         const Macro m = *it;
         item = [m](QXmlStreamWriter &xml) { writeMacro(xml, m); };
     } else if (type == 4) {
-        QString key;
-        for (auto v = p->variables.cbegin(); v != p->variables.cend(); ++v)
-            if (v.key().compare(name, Qt::CaseInsensitive) == 0) key = v.key();
-        if (key.isEmpty()) return QString();
+        const QString key = Plugin::varKey(name);
+        if (!p->variables.contains(key)) return QString();
         const QByteArray value = p->variables.value(key);
         item = [key, value](QXmlStreamWriter &xml) { writeVariable(xml, key, value); };
     } else {
@@ -1179,7 +1177,7 @@ void World::sendTo(Plugin *p, int where, const QString &text, const QString &wha
     case 2: noteRun(text, noteColour()); noteEnd(); break;        // output
     case 4: if (view) view->newNotepad(what, true)->write(text + "\r\n", false); break;   // new notepad
     case 5: case 7: Notepad::write(view, what, text + "\r\n", where == 7); break;          // append, replace
-    case 9: p->variables[variable] = text.toUtf8(); break;        // variable
+    case 9: p->variables[Plugin::varKey(variable)] = text.toUtf8(); break;        // variable
     case 10: execute(text); break;                                // execute
     case 12: case 14: p->runCode(text.toUtf8(), what); break;     // script
     default: warn(QString("%1: send_to=%2 not supported yet").arg(p->name).arg(where));

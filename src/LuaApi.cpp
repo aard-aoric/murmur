@@ -89,7 +89,7 @@ int L_Disconnect(lua_State *L) { world(L)->disconnectFromMud(); return pushCode(
 int L_GetVariable(lua_State *L)
 {
     const auto &vars = self(L)->variables;
-    const auto it = vars.find(toStr(L, 1));
+    const auto it = vars.find(Plugin::varKey(toStr(L, 1)));
     if (it == vars.end()) lua_pushnil(L); else pushBytes(L, it.value());
     return 1;
 }
@@ -99,13 +99,13 @@ int L_SetVariable(lua_State *L)
     // only the 2nd argument, as MUSHclient: SetVariable("x", serialize.save(...)) passes a 2nd
     // return value too, which must not end up in the saved text
     lua_settop(L, 2);
-    self(L)->variables[toStr(L, 1)] = concatArgs(L, "", 2).toUtf8();
+    self(L)->variables[Plugin::varKey(toStr(L, 1))] = concatArgs(L, "", 2).toUtf8();
     return pushCode(L, ec("eOK"));
 }
 
 int L_DeleteVariable(lua_State *L)
 {
-    return pushCode(L, self(L)->variables.remove(toStr(L, 1)) ? ec("eOK") : ec("eVariableNotFound"));
+    return pushCode(L, self(L)->variables.remove(Plugin::varKey(toStr(L, 1))) ? ec("eOK") : ec("eVariableNotFound"));
 }
 
 int variableList(lua_State *L, const Plugin *p)
@@ -132,7 +132,7 @@ int L_GetPluginVariable(lua_State *L)
 {
     Plugin *p = world(L)->plugin(toStr(L, 1));
     if (!p) { lua_pushnil(L); return 1; }
-    const auto it = p->variables.find(toStr(L, 2));
+    const auto it = p->variables.find(Plugin::varKey(toStr(L, 2)));
     if (it == p->variables.end()) lua_pushnil(L); else pushBytes(L, it.value());
     return 1;
 }
