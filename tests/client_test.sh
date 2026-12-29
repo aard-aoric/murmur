@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 # the Aardwolf package from Murmur's own copy (quick-start/import.sh), not from MUSHclient
 MC="$PWD/run/client"
 [ -f "$MC/worlds/plugins/aard_GMCP_handler.xml" ] || { echo "run quick-start/import.sh first"; exit 1; }
-APP="$PWD/build/Murmur.app/Contents/MacOS/Murmur"   # macOS
+APP="${MURMUR_APP:-$PWD/build/Murmur.app/Contents/MacOS/Murmur}"   # macOS; MURMUR_APP: another build
 [ -x "$APP" ] || APP="$PWD/build/Murmur"             # Linux
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
@@ -34,7 +34,7 @@ session() {   # $1 = session number
   while [ ! -s "$T/mud$1.out" ]; do sleep 0.1; done
   PORT=$(head -1 "$T/mud$1.out")
   WPORT=$PORT
-  # WORLD_EXTRA: more <world> attributes for this session
+  # WORLD_EXTRA: more <world> attributes for this session; MCL_EXTRA: more sections of the world file
   # SAVED_PORT=1: the world file names a dead port, window.ini (Connection Settings) the real one
   if [ -n "$SAVED_PORT" ]; then WPORT=1; printf '[world]\nhost=127.0.0.1\nport=%s\n' "$PORT" > "$T/window.ini"
   # without it, a port saved by an earlier session is a dead one (it won over the world file: no connection)
@@ -52,7 +52,7 @@ session() {   # $1 = session number
 <triggers><trigger match="Welcome to the fake MUD*" enabled="y" send_to="2" custom_colour="3"><send>WORLDTRIGGER</send></trigger>
 <trigger match="CONFIG TRIGGER *" enabled="y" send_to="2"><send>CONFIG TRIGGER FIRED %1</send></trigger></triggers>
 <timers><timer name="wt" enabled="y" second="2" send_to="2"><send>WORLDTIMER</send></timer></timers>
-<variables><variable name="wv">from the world file</variable></variables></muclient>
+<variables><variable name="wv">from the world file</variable></variables>$MCL_EXTRA</muclient>
 XML
   cp "$T/test.mcl" "$T/test$1-written.mcl"   # as written here, before Murmur saves into it
   cat > "$T/murmur.ini" <<INI
@@ -80,7 +80,7 @@ INI
   tail -1 "$T/mud$1.out" > "$T/mud$1.json"
   cp "$T/cues.txt" "$T/cues$1.txt" 2>/dev/null   # each start empties cues.txt (it writes the input bar's place)
   # macOS sh (bash, POSIX mode) keeps "VAR=x session N" set after the call: STOP_SIGNAL=1 killed every later session at 4 s
-  unset STOP_SIGNAL SAVED_PORT WORLD_EXTRA INI_EXTRA MURMUR_CONFIRM SIZE PLUGINS
+  unset STOP_SIGNAL SAVED_PORT WORLD_EXTRA MCL_EXTRA INI_EXTRA MURMUR_CONFIRM SIZE PLUGINS
 }
 
 if [ -n "$TWX" ]; then
@@ -260,6 +260,10 @@ INI_EXTRA="player=$T/fakeplay.sh" session 20 --offline --menu "View>Sound Output
 # (as a player who saw the package's one-time Welcome box: it would hold the keys)
 mkdir -p "$T/state" && printf '<muclient><variables><variable name="showGreeting3">0</variable></variables></muclient>\n' > "$T/state/$WORLD_ID-9f796334ab9ed476ef44f1dc-state.xml"
 session 21 --offline --keys zq --exec '\\\SetCommandWindowHeight(0) DoAfterSpecial(2.2, [[Note("FLOATKEYS " .. GetCommandCursorLine() .. " " .. GetCommand() .. " " .. tostring(tonumber(GetPluginVariable("aaaaaaaaaaaaaaaaaaaaaaaa", "cmd_changed")) > 0) .. " " .. tostring(tonumber(GetPluginVariable("aaaaaaaaaaaaaaaaaaaaaaaa", "sel_changed")) > 0))]], 12)'
+# the world file's ANSI colours (<colours><ansi>; not <printing><ansi>), then SetNormalColour saved back into it
+MCL_EXTRA='<colours><ansi><normal><colour seq="2" rgb="#102030" /></normal><bold><colour seq="2" rgb="lime" /></bold></ansi><custom><colour seq="1" text="red" back="blue" /></custom></colours><printing><ansi><normal><colour seq="3" rgb="white" /></normal></ansi></printing>' \
+  session 22 --offline --exec '\\\Note("ANSI " .. GetNormalColour(2) .. " " .. GetBoldColour(2) .. " " .. GetNormalColour(3) .. " " .. GetCustomColourText(1)) SetNormalColour(4, 0xFF0000)'
+cp "$T/test.mcl" "$T/saved22.mcl"
 # the plugin test (--check; the Plugins window's Test button): New...'s template, and a broken plugin
 sed -e 's/@NAME@/HelloX/g' -e 's/@COMMAND@/hx/g' -e 's/@ID@/dddddddddddddddddddddddd/' \
     -e 's/@PURPOSE@/Says hello/g' -e 's/@DATE@/2026-12-18 12:00:00/' src/templates/plugin.xml > "$T/HelloX.xml"
@@ -450,6 +454,7 @@ check "plugin test: a call defined nowhere is named, a local one is not" 'grep -
 check "plugin test: another plugin it loads is refused and named" 'grep -q "not loaded in a test.*: aard_GMCP_handler.xml$" "$T/check2.out"'
 check "plugin test: a faked function is named" 'grep -q "accepts but ignores.*SetCommandWindowWidth" "$T/check2.out"'
 check "View > Mouse Pointer: shows it when murmur.ini hides it, saved; window.ini wins next time" 'grep -qxF "MENU View>Mouse Pointer checked=1 hidden=0 status=" "$T/client9.out" && grep -qx "mouse_pointer=on" "$T/pointer9.txt" && grep -qxF "MENU View>Mouse Pointer checked=0 hidden=1 status=" "$T/client10.out" && grep -qx "mouse_pointer=off" "$T/pointer10.txt"'
+check "ANSI colours: read from the world file's <colours><ansi> (not <printing>), saved back with SetNormalColour's change" 'grep -qxF "ANSI 3153936 65280 32768 255" "$T/client22.out" && grep -qF "<colour seq=\"2\" rgb=\"#102030\" />" "$T/saved22.mcl" && grep -qF "<colour seq=\"4\" rgb=\"blue\" />" "$T/saved22.mcl" && grep -qF "<colour seq=\"2\" rgb=\"lime\" />" "$T/saved22.mcl" && grep -qF "text=\"red\"" "$T/saved22.mcl" && grep -qF "<printing><ansi><normal><colour seq=\"3\" rgb=\"white\" />" "$T/saved22.mcl"'
 check "SetCommandWindowHeight(0) (floating input bar): the input bar keeps the focus, keys still reach it; OnPluginCommandChanged/SelectionChanged fire" 'grep -qE "^FLOATKEYS 1 \S*zq true true$" "$T/client21.out"'
 check "Ctrl+C (Cmd+C) with the input bar focused and empty: the input bar leaves it to Edit > Copy (copies the output)" 'grep -qxF "COPYKEY claimed=0" "$T/client13.out"'
 check "[sound] player=paplay: PlaySound runs it with paplay's volume (-20 dB = 30419 of 65536) and the file; StopSound ends it" 'grep -qF "PLAYER 1 0" "$T/client20.out" && grep -qE "^--volume=30419 .*/sounds/1beep.wav$" "$T/played.txt"'

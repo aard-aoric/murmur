@@ -3,6 +3,16 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.26.0 - 2026-12-30
+
+- **Configure > ANSI Colours...**: the 8 normal and 8 bold colours the game's colour codes show as,
+  as MUSHclient's ANSI Colours page: pick each one, **Defaults**, **Save**. Murmur now reads them
+  from the world file (`<colours><ansi>`); before, it ignored them and always used MUSHclient's
+  defaults. Saved there, as are `SetNormalColour` / `SetBoldColour` changes.
+- **Input** menu, as MUSHclient's: **Repeat Last Command** (Ctrl+R; Cmd+R on a Mac) and
+  **Auto-repeat Command** (the world file's `auto_repeat`, now switched here and saved).
+- **Connection > Disconnect** has MUSHclient's key: Shift+Ctrl+K (Shift+Cmd+K on a Mac).
+
 ## 0.25.1 - 2026-12-29
 
 - The Aardwolf package's floating input bar (`aard input`) works: typing reaches it. The package

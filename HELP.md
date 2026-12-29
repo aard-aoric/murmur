@@ -73,6 +73,12 @@ kept as they are.
 MUSHclient: the world file's `max_output_lines`, 200 to 500,000, 5,000 when it is not set; a smaller
 number drops the oldest lines at once. Plugins read and change it with `GetOption` / `SetOption`.
 
+**Configure > ANSI Colours...**: the 8 normal and 8 bold colours the game's colour codes show as,
+as MUSHclient's ANSI Colours page. Click a colour to pick another; **Defaults** puts back MUSHclient's
+own; **Save** uses them and saves them into the world file (`<colours><ansi>`), which Murmur reads
+when it starts. Text already on the screen keeps its colours. Plugins change them with
+`SetNormalColour` / `SetBoldColour`, saved too, as in MUSHclient.
+
 **Configure > Logging...**: as MUSHclient's Logging page. **Automatically log to this file**: empty
 is off; filled in, Murmur opens that file each time it connects (before logging in) and adds to it,
 headed with the world name and date. In the name `%N` is the world, `%P` the character, `%L` the logs
@@ -112,6 +118,13 @@ Plugins can open notepads (`AppendToNotepad`, `ReplaceNotepad`, ...): text windo
 for example the Aardwolf package's VI plugins. Closing one that changed offers to save it, unless
 its plugin turned that off; quitting Murmur does not ask.
 
+### Input menu
+
+**Input > Repeat Last Command** (Cmd+R on a Mac, Ctrl+R elsewhere) sends the last command again, as
+MUSHclient. **Input > Auto-repeat Command**: after Enter the command stays in the input bar,
+selected, so Enter sends it again and typing replaces it (MUSHclient's checkbox on the Commands page,
+`auto_repeat` in the world file; saved there).
+
 ### Clear Output Buffer
 
 **View > Clear Output Buffer...** (Shift+Ctrl+C; on a Mac the Control key), as MUSHclient's Display
@@ -128,6 +141,8 @@ bottom, Cmd/Ctrl F and G), the font items and Plugins....
 
 ### Keys
 
+- **Connect / Disconnect:** Cmd+K / Shift+Cmd+K on a Mac, Ctrl+K / Shift+Ctrl+K elsewhere
+  (Connection menu), as MUSHclient.
 - **Keypad:** the numpad keys set in the world file's keypad (MUSHclient's keypad settings: 8 north,
   2 south, 5 look, ...) run their commands as if typed. Change them, or turn them off, in
   **Configure > Keys...**.
@@ -216,10 +231,10 @@ list: for a load that lasts, use Add....
 | `src/Plugin.*` | plugin XML + one Lua state per plugin |
 | `src/PluginsDialog.*` | the Plugins window |
 | `src/Updates.*` | Check for Updates (git in the clone Murmur was built from) |
-| `src/ConfigDialog.*` | the Configuration window (aliases, triggers, timers and their tests, keys, macros, output, logging, connecting) |
+| `src/ConfigDialog.*` | the Configuration window (aliases, triggers, timers and their tests, keys, macros, output, ANSI colours, logging, connecting) |
 | `src/PluginCheck.*` | the plugin test (`--check`) |
 | `src/Telnet.*` | socket + IAC/SB parsing |
-| `src/Ansi.*` | colour codes to styled runs |
+| `src/Ansi.*` | colour codes to styled runs; the ANSI palette (MUSHclient's defaults and the one in use) |
 | `src/LuaApi.*` | the MUSHclient functions (`Note`, `CallPlugin`, ...) |
 | `src/LuaView.cpp` | command line, output selection, scrolling, `Accelerator`, status bar, fonts |
 | `src/LuaWindows.cpp` | `Window*`, options, sounds, logging, line info |

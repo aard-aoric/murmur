@@ -1,13 +1,18 @@
 #include "Ansi.h"
 #include <QStringList>
+#include <array>
 
-// MUSHclient default ANSI colours: normal, then bold (SetNormalColour / SetBoldColour change them)
-static QRgb s_base[16] = {
+// MUSHclient default ANSI colours: normal, then bold (the world file's <ansi>, SetNormalColour / SetBoldColour
+// and Configure > ANSI Colours change the copy in use)
+static const std::array<QRgb, 16> s_default = {
     qRgb(0, 0, 0),     qRgb(128, 0, 0),   qRgb(0, 128, 0),   qRgb(128, 128, 0),
     qRgb(0, 0, 128),   qRgb(128, 0, 128), qRgb(0, 128, 128), qRgb(192, 192, 192),
     qRgb(128, 128, 128), qRgb(255, 0, 0), qRgb(0, 255, 0),   qRgb(255, 255, 0),
     qRgb(0, 0, 255),   qRgb(255, 0, 255), qRgb(0, 255, 255), qRgb(255, 255, 255),
 };
+static std::array<QRgb, 16> s_base = s_default;
+
+QColor AnsiParser::defaultPaletteColour(int i) { return QColor(s_default[qBound(0, i, 15)]); }
 
 void AnsiParser::setPaletteColour(int i, const QColor &c) { if (i >= 0 && i < 16) s_base[i] = c.rgb(); }
 

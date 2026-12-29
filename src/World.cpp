@@ -185,10 +185,15 @@ bool World::loadWorldFile(const QString &path, QString *error)
     worldFile = QFileInfo(path).absoluteFilePath();
     const QByteArray data = f.readAll();
     QXmlStreamReader xml(Plugin::lenientXml(data));
+    bool inColours = false;   // <colours>: its <ansi> has the ANSI palette (<printing> has an <ansi> too)
+    int ansiOffset = 0;       // in <normal> 0, in <bold> 8
     while (!xml.atEnd()) {
         xml.readNext();
+        if (xml.isEndElement() && xml.name() == u"colours") inColours = false;
         if (!xml.isStartElement()) continue;
-        if (xml.name() == u"world") {
+        if (xml.name() == u"colours") inColours = true;
+        else if (inColours && (xml.name() == u"normal" || xml.name() == u"bold")) ansiOffset = xml.name() == u"bold" ? 8 : 0;
+        else if (xml.name() == u"world") {
             const QXmlStreamAttributes a = xml.attributes();
             for (const QXmlStreamAttribute &attr : a) options[attr.name().toString()] = attr.value().toString();
             worldId = a.value("id").toString();
@@ -221,7 +226,10 @@ bool World::loadWorldFile(const QString &path, QString *error)
         } else if (xml.name() == u"colour" && xml.attributes().hasAttribute("seq")) {
             const QXmlStreamAttributes a = xml.attributes();   // <custom><colour seq="1" text= back= />
             const int seq = a.value("seq").toInt();
-            if (seq >= 1 && seq <= 16) {
+            if (inColours && a.hasAttribute("rgb")) {          // <ansi><normal><colour seq="1" rgb="black" />
+                const QColor c = LuaUtil::parseColour(a.value("rgb").toString());
+                if (seq >= 1 && seq <= 8 && c.isValid()) AnsiParser::setPaletteColour(seq - 1 + ansiOffset, c);
+            } else if (seq >= 1 && seq <= 16) {
                 if (a.hasAttribute("text")) customText[seq - 1] = QColor::fromString(a.value("text").toString());
                 if (a.hasAttribute("back")) customBack[seq - 1] = QColor::fromString(a.value("back").toString());
             }
@@ -536,19 +544,49 @@ static QByteArray replaceSection(QByteArray file, const QString &name, const QBy
     return file.insert(end < 0 ? file.size() : end, open + ">\n" + inside + "</" + name.toLatin1() + ">\n");
 }
 
-// The <world> attributes Murmur writes (the Configuration window's Keys and Connecting tabs, or
-// SetOption / SetAlphaOption for them) and the connect text. Other options are not written: plugins
+// The inside of <colours><ansi>, as MUSHclient writes it: the palette in use (Configure > ANSI Colours,
+// SetNormalColour / SetBoldColour)
+static QString ansiColoursXml()
+{
+    QString out;
+    for (const char *part : {"normal", "bold"}) {
+        out += QString("\n <%1>\n").arg(part);
+        for (int i = 0; i < 8; ++i)
+            out += QString("   <colour seq=\"%1\" rgb=\"%2\" />\n")
+                       .arg(i + 1).arg(LuaUtil::colourName(AnsiParser::paletteColour(i + (part[0] == 'b' ? 8 : 0))));
+        out += QString("\n </%1>\n").arg(part);
+    }
+    return out + "\n";
+}
+
+// <ansi> inside <colours>: its inside replaced, or added (with <colours> when there is none)
+static QByteArray setAnsiColours(QByteArray file, const QString &inside)
+{
+    const QByteArray ansi = "<ansi>" + inside.toLatin1() + "</ansi>";
+    const qsizetype colours = file.indexOf("<colours"), coloursEnd = file.indexOf("</colours>", colours);
+    if (colours < 0 || coloursEnd < 0) {
+        const qsizetype end = file.lastIndexOf("</muclient>");
+        return file.insert(end < 0 ? file.size() : end, "<colours>\n\n" + ansi + "\n\n</colours>\n");
+    }
+    const qsizetype at = file.indexOf("<ansi>", colours), close = file.indexOf("</ansi>", at);
+    if (at >= 0 && close >= 0 && close < coloursEnd) return file.replace(at, close + 7 - at, ansi);
+    return file.insert(file.indexOf('>', colours) + 1, "\n\n" + ansi);
+}
+
+// The <world> attributes Murmur writes (the Configuration window's Keys and Connecting tabs, Input >
+// Auto-repeat Command, or SetOption / SetAlphaOption for them), the connect text and the ANSI colours. Other options are not written: plugins
 // set display options that must not end up in the world file.
 QMap<QString, QString> World::worldSettings() const
 {
     QMap<QString, QString> out;
-    for (const char *name : {"player", "password", "password_base64", "connect_method", "keypad_enable", "max_output_lines",
+    for (const char *name : {"player", "password", "password_base64", "connect_method", "keypad_enable", "max_output_lines", "auto_repeat",
                              "auto_log_file_name", "log_output", "log_input", "log_notes", "write_world_name_to_log",
                              "log_line_preamble_output", "log_line_preamble_input", "log_line_preamble_notes"})
         if (options.contains(name)) out[name] = options.value(name);
-    for (const char *name : {"keypad_enable", "log_output", "log_input", "log_notes", "write_world_name_to_log"})
+    for (const char *name : {"keypad_enable", "auto_repeat", "log_output", "log_input", "log_notes", "write_world_name_to_log"})
         if (out.contains(name)) out[name] = optionOn(name) ? "y" : "n";   // SetOption gives 1 / 0
     out["<connect_text>"] = connectText;
+    out["<ansi>"] = ansiColoursXml();
     return out;
 }
 
@@ -601,7 +639,9 @@ void World::saveWorldFile()
         if (it.value() != m_savedWorldItems.value(it.key())) data = replaceSection(data, it.key(), it.value().toLatin1());
     for (auto it = settings.cbegin(); it != settings.cend(); ++it) {
         if (it.value() == m_savedSettings.value(it.key())) continue;
-        data = it.key() == "<connect_text>" ? setConnectText(data, it.value()) : setWorldAttribute(data, it.key(), it.value());
+        data = it.key() == "<connect_text>" ? setConnectText(data, it.value())
+             : it.key() == "<ansi>"         ? setAnsiColours(data, it.value())
+                                            : setWorldAttribute(data, it.key(), it.value());
     }
     QSaveFile out(worldFile);   // a new file, then renamed: a crash never leaves half a world file
     if (!out.open(QIODevice::WriteOnly) || out.write(data) != data.size() || !out.commit()) {

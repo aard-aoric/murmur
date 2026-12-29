@@ -1,6 +1,6 @@
 // Configuration window (MUSHclient's Configure > Aliases / Triggers / Timers / Keypad / Macros /
-// Connecting): the world's own items, with a test on the Aliases and Triggers tabs, its keypad,
-// F-key macros and auto-login.
+// Output / ANSI Colours / Logging / Connecting): the world's own items, with a test on the Aliases and
+// Triggers tabs, its keypad, F-key macros, output buffer, ANSI colours, logging and auto-login.
 // Changes are saved into the world file.
 #pragma once
 #include <QDialog>
@@ -11,7 +11,7 @@ class World;
 class ConfigDialog : public QDialog {
     Q_OBJECT
 public:
-    enum Tab { Aliases, Triggers, Timers, Keys, Macros, Output, Logging, Connecting };
+    enum Tab { Aliases, Triggers, Timers, Keys, Macros, Output, AnsiColours, Logging, Connecting };
     ConfigDialog(World *world, QWidget *parent);
     void showTab(Tab tab);
     // Tests (--config): types the text into the tab's test box, presses Test, returns what it shows

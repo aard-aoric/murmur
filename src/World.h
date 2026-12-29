@@ -157,6 +157,7 @@ public:
     // A world option that is on unless set to "n" (world file) or 0 (SetOption)
     bool optionOn(const QString &name) const { const QString v = options.value(name); return v != "n" && v != "0"; }
     bool keypadOn() const { return optionOn("keypad_enable"); }
+    bool autoRepeat() const { return options.contains("auto_repeat") && optionOn("auto_repeat"); }   // off unless set
     // Lines the output keeps (max_output_lines), as MUSHclient: 200 to 500000, else its default 5000
     static bool outputLinesValid(long n) { return n >= 200 && n <= 500000; }
     int outputLines() const { const long n = options.value("max_output_lines").toLong(); return outputLinesValid(n) ? int(n) : 5000; }

@@ -1101,10 +1101,7 @@ int L_ColourNameToRGB(lua_State *L)
 int L_RGBColourToName(lua_State *L)
 {
     const long bgr = long(luaL_checknumber(L, 1));
-    const QColor c(int(bgr & 0xff), int((bgr >> 8) & 0xff), int((bgr >> 16) & 0xff));
-    for (const QString &name : QColor::colorNames())
-        if (QColor::fromString(name) == c) { pushStr(L, name); return 1; }
-    pushStr(L, c.name());
+    pushStr(L, colourName(fromBgr(bgr)));
     return 1;
 }
 

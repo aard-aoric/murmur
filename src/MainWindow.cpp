@@ -194,11 +194,22 @@ MainWindow::MainWindow(World *world) : m_world(world)
 
     QMenu *menu = menuBar()->addMenu("Connection");
     menu->addAction("Connect", QKeySequence("Ctrl+K"), world, &World::connectToMud);
-    menu->addAction("Disconnect", world, &World::disconnectFromMud);
+    menu->addAction("Disconnect", QKeySequence("Ctrl+Shift+K"), world, &World::disconnectFromMud);
     menu->addSeparator();
     menu->addAction("Connection Settings...", this, &MainWindow::editConnection);
     makeActions();
     menuBar()->addMenu("Edit")->addActions({m_copy, m_copyHtml, m_selectAll, m_find, m_findNext});
+    QMenu *input = menuBar()->addMenu("Input");   // as MUSHclient's Input menu
+    input->addAction("Repeat Last Command", QKeySequence("Ctrl+R"), this, [this] { doCommand("RepeatLastCommand"); });
+    // MUSHclient's Configure > Commands checkbox: Enter leaves the command in the input bar, selected
+    QAction *autoRepeat = input->addAction("Auto-repeat Command");
+    autoRepeat->setCheckable(true);
+    connect(input, &QMenu::aboutToShow, autoRepeat, [autoRepeat, world] { autoRepeat->setChecked(world->autoRepeat()); });
+    connect(autoRepeat, &QAction::toggled, this, [world](bool on) {
+        if (on == world->autoRepeat()) return;   // aboutToShow setting the tick
+        world->options["auto_repeat"] = on ? "y" : "n";
+        world->saveWorldFile();
+    });
     QMenu *view = menuBar()->addMenu("View");   // MUSHclient's Display menu
     view->addActions({m_font, m_bigger, m_smaller});
     view->addSeparator();
@@ -214,6 +225,7 @@ MainWindow::MainWindow(World *world) : m_world(world)
     configure->addAction("Keys...", this, [this] { doCommand("ConfigureKeypad"); });
     configure->addAction("Macros...", this, [this] { doCommand("ConfigureMacros"); });
     configure->addAction("Output...", this, [this] { doCommand("ConfigureOutput"); });
+    configure->addAction("ANSI Colours...", this, [this] { configDialog()->showTab(ConfigDialog::AnsiColours); });
     configure->addAction("Logging...", this, [this] { doCommand("ConfigureLogging"); });
     configure->addAction("Connecting...", this, [this] { doCommand("ConfigureNameAndPassword"); });
     // macOS moves it into the Murmur menu (next to the Apple menu); elsewhere it stays under Help
@@ -709,7 +721,7 @@ void MainWindow::sendTyped(const QString &typed, bool fromInput)
     m_input->remember(typed);
     // auto_repeat (world file), as MUSHclient: the command stays, selected, so Enter sends it
     // again and typing replaces it. Set before running it, so a script's SetCommand still wins.
-    if (fromInput && m_world->options.value("auto_repeat") == "y") {
+    if (fromInput && m_world->autoRepeat()) {
         m_input->setText(command);
         m_input->selectAll();
     }

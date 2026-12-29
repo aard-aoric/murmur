@@ -145,6 +145,8 @@ Menus, settings, aliases and triggers, keys, plugins and testing a plugin: see [
   not used.
 - Accepted but ignored, with a one-time warning: `WindowFilter`, `WindowCreateImage`,
   `WindowTransformImage`, `WindowMergeImageAlpha`, `WindowGetImageAlpha`.
+- Changing the ANSI colours (Configure > ANSI Colours, `SetNormalColour`) colours new text only;
+  MUSHclient recolours the text already on the screen too.
 - Logging: no HTML or raw logs, no file preamble/postamble or line postambles, no File > Log Session
   menu (scripts log with `OpenLog`; Configure > Logging has the rest).
 - r2382's floating input bar (`aard input`) works, but with one line: Murmur's input bar does not

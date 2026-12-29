@@ -79,6 +79,13 @@ QColor parseColour(const QString &name)
     return QColor::fromString(name.trimmed());
 }
 
+QString colourName(const QColor &c)
+{
+    for (const QString &name : QColor::colorNames())
+        if (QColor::fromString(name) == c) return name;
+    return c.name();
+}
+
 long toBgr(const QColor &c) { return long(c.red()) | (long(c.green()) << 8) | (long(c.blue()) << 16); }
 QColor fromBgr(long bgr) { return QColor(int(bgr & 0xff), int((bgr >> 8) & 0xff), int((bgr >> 16) & 0xff)); }
 

@@ -37,6 +37,7 @@ bool optBool(lua_State *L, int index, bool dflt = false);
 
 // MUSHclient colours: names (CSS/SVG or #RRGGBB) in Note functions, BGR integers elsewhere.
 QColor parseColour(const QString &name);
+QString colourName(const QColor &c);   // "maroon", else "#rrggbb" (RGBColourToName)
 long toBgr(const QColor &c);
 QColor fromBgr(long bgr);
 

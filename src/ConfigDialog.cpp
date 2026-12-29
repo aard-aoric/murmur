@@ -4,11 +4,13 @@
 #include "World.h"
 
 #include <QCheckBox>
+#include <QColorDialog>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -546,6 +548,66 @@ private:
     QSpinBox *m_lines;
 };
 
+// The ANSI palette (MUSHclient's Configure > ANSI Colours): the 8 normal and 8 bold colours the MUD's
+// colour codes show as. A swatch opens a colour picker; Save uses them for new text and saves them.
+class AnsiColoursPage : public Page {
+public:
+    explicit AnsiColoursPage(World *world) : m_world(world)
+    {
+        static const char *names[8] = {"Black", "Red", "Green", "Yellow", "Blue", "Magenta", "Cyan", "White"};
+        auto *grid = new QGridLayout;
+        for (int i = 0; i < 16; ++i) {
+            if (i % 8 == 0) grid->addWidget(new QLabel(i ? "Bold" : "Normal"), i / 8 + 1, 0);
+            if (i < 8) grid->addWidget(new QLabel(QString::number(i + 1)), 0, i + 1, Qt::AlignHCenter);
+            auto *swatch = m_swatch[i] = new QPushButton;
+            swatch->setFixedSize(36, 28);
+            swatch->setAutoDefault(false);
+            swatch->setToolTip(QString("%1 %2").arg(i < 8 ? "Normal" : "Bold", names[i % 8]));
+            connect(swatch, &QPushButton::clicked, this, [this, i] {
+                const QColor c = QColorDialog::getColor(m_colour[i], this, m_swatch[i]->toolTip());
+                if (c.isValid()) setColour(i, c);
+            });
+            grid->addWidget(swatch, i / 8 + 1, i % 8 + 1);
+        }
+        grid->setColumnStretch(9, 1);
+        auto *defaults = new QPushButton("Defaults");
+        defaults->setToolTip("MUSHclient's own colours (Save to use them)");
+        connect(defaults, &QPushButton::clicked, this, [this] {
+            for (int i = 0; i < 16; ++i) setColour(i, AnsiParser::defaultPaletteColour(i));
+        });
+        auto *save = new QPushButton("Save");
+        save->setToolTip("Use them now and save them into the world file");
+        connect(save, &QPushButton::clicked, this, [this] {
+            for (int i = 0; i < 16; ++i) AnsiParser::setPaletteColour(i, m_colour[i]);
+            m_world->saveWorldFile();
+        });
+        auto *note = new QLabel("The colours the MUD's colour codes show as. New text uses them; text already on the "
+                                "screen keeps its colours.");
+        note->setWordWrap(true);
+        auto *layout = new QVBoxLayout(this);
+        layout->addLayout(grid);
+        layout->addWidget(note);
+        layout->addStretch();
+        auto *row = new QHBoxLayout;
+        row->addWidget(defaults);
+        row->addStretch();
+        row->addWidget(save);
+        layout->addLayout(row);
+        refresh();
+    }
+    void refresh() override { for (int i = 0; i < 16; ++i) setColour(i, AnsiParser::paletteColour(i)); }
+
+private:
+    void setColour(int i, const QColor &c)
+    {
+        m_colour[i] = c;
+        m_swatch[i]->setStyleSheet(QString("background: %1; border: 1px solid gray;").arg(c.name()));
+    }
+    World *m_world;
+    QPushButton *m_swatch[16];
+    QColor m_colour[16];
+};
+
 // Logging (MUSHclient's Configure > Logging): the automatic log on connect, which lines go in, and
 // what goes in front of each line. File > Log Session's job is done by OpenLog (lg in CommanderX).
 class LoggingPage : public Page {
@@ -707,6 +769,7 @@ ConfigDialog::ConfigDialog(World *world, QWidget *parent) : QDialog(parent)
     m_tabs->addTab(new KeysPage(world), "Keys");
     m_tabs->addTab(new MacrosPage(world), "Macros");
     m_tabs->addTab(new OutputPage(world), "Output");
+    m_tabs->addTab(new AnsiColoursPage(world), "ANSI Colours");
     m_tabs->addTab(new LoggingPage(world), "Logging");
     m_tabs->addTab(new LoginPage(world), "Connecting");
     connect(m_tabs, &QTabWidget::currentChanged, this, [this](int i) { static_cast<Page *>(m_tabs->widget(i))->refresh(); });
