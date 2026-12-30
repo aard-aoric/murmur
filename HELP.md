@@ -51,6 +51,13 @@ Each of the Aliases and Triggers tabs has a **Test** box:
 | Aliases | a command, as you would type it | each alias it would fire and what it would send; nothing is sent (MUSHclient's Test command) |
 | Triggers | a line, as if the MUD sent it | it goes through every trigger, so you see them fire in the output (MUSHclient's Game > Test Trigger) |
 
+**Configure > Variables...**: the world's own variables (plugins keep theirs), as MUSHclient's
+Configure > Variables: a list of names and values, a form for the selected one, **New**, **Delete**
+and **Save**. A name is `@name` in an alias or trigger with Expand variables, and
+`GetVariable("name")` in a script; names ignore case and are kept in lower case. The list is read
+again each time you open the tab, so values scripts changed meanwhile show. Saved into the world
+file at once.
+
 **Configure > Keys...**: the numpad keys' commands, with and without Ctrl, a **Keypad on** box, and
 the keys plugins use (a plugin's key wins over the keypad).
 
@@ -92,7 +99,7 @@ in the game (`password <old> <new>`), then here. The world file keeps the passwo
 MUSHclient does: scrambled, not encrypted.
 
 From a plugin or the command line: `DoCommand("ConfigureAliases")`, `"ConfigureTriggers"`,
-`"ConfigureTimers"`, `"ConfigureKeypad"`, `"ConfigureMacros"`, `"ConfigureOutput"`, `"ConfigureLogging"`, `"ConfigureNameAndPassword"`,
+`"ConfigureTimers"`, `"ConfigureVariables"`, `"ConfigureKeypad"`, `"ConfigureMacros"`, `"ConfigureOutput"`, `"ConfigureLogging"`, `"ConfigureNameAndPassword"`,
 `"TestTrigger"`; `DoCommand("MacroF2")`, `"MacroShiftF2"`, `"MacroCtrlF2"` press a macro's key.
 
 ### Trace
@@ -231,7 +238,7 @@ list: for a load that lasts, use Add....
 | `src/Plugin.*` | plugin XML + one Lua state per plugin |
 | `src/PluginsDialog.*` | the Plugins window |
 | `src/Updates.*` | Check for Updates (git in the clone Murmur was built from) |
-| `src/ConfigDialog.*` | the Configuration window (aliases, triggers, timers and their tests, keys, macros, output, ANSI colours, logging, connecting) |
+| `src/ConfigDialog.*` | the Configuration window (aliases, triggers, timers and their tests, variables, keys, macros, output, ANSI colours, logging, connecting) |
 | `src/PluginCheck.*` | the plugin test (`--check`) |
 | `src/Telnet.*` | socket + IAC/SB parsing |
 | `src/Ansi.*` | colour codes to styled runs; the ANSI palette (MUSHclient's defaults and the one in use) |

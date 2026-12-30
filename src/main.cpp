@@ -325,7 +325,7 @@ int main(int argc, char *argv[])
         const QString tab = args[i + 1].section(':', 0, 0), text = args[i + 1].section(':', 1);
         afterStart(2000, &window, [&window, tab, text] {
             const QString shown = window.configDialog()->runTest(
-                tab == "Triggers" ? ConfigDialog::Triggers : tab == "Timers" ? ConfigDialog::Timers
+                tab == "Triggers" ? ConfigDialog::Triggers : tab == "Timers" ? ConfigDialog::Timers : tab == "Variables" ? ConfigDialog::Variables
                 : tab == "Keys" ? ConfigDialog::Keys : tab == "Macros" ? ConfigDialog::Macros : tab == "Output" ? ConfigDialog::Output
                 : tab == "AnsiColours" ? ConfigDialog::AnsiColours : tab == "Logging" ? ConfigDialog::Logging : tab == "Connecting" ? ConfigDialog::Connecting : ConfigDialog::Aliases, text);
             std::printf("CONFIGTEST %s\n", qPrintable(QString(shown).replace('\n', '|')));

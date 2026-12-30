@@ -90,7 +90,7 @@ else
   set --
 fi
 session 1 --click 110,110 "$@" --rclick 900,500 \
-  --config 'Aliases:wal hi' --config 'Aliases:zzz nothing' --config 'Triggers:CONFIG TRIGGER TEST' \
+  --config 'Aliases:wal hi' --config 'Aliases:zzz nothing' --config 'Triggers:CONFIG TRIGGER TEST' --config 'Variables:CfgV=hello there' \
   --plugins \
   --exec '\\\Simulate("CRTEST\r\n")' \
   --exec '\\\Note("SCREENDRAW CHECK")' \
@@ -117,7 +117,7 @@ session 1 --click 110,110 "$@" --rclick 900,500 \
   --exec '\\\print("WORLDVAR", GetVariable("wv")) AddAlias("cla", "cla", "cla sent", 1, "") AddAlias("tmpal", "tmpal", "x", 1 + 16384, "") SetVariable("wv2", "a<b \195\169 \240\159\152\128")' \
   --exec 'cla' \
   --exec '\\\SetAlphaOption("player", "renamed") SetOption("keypad_enable", 1) print("LOGINNAME", GetInfo(3))' \
-  --exec '\\\print("CONFIGCMD", DoCommand("ConfigureTimers"), DoCommand("TestTrigger"), DoCommand("NoSuchCommand"))' \
+  --exec '\\\print("CONFIGCMD", DoCommand("ConfigureTimers"), DoCommand("ConfigureVariables"), DoCommand("TestTrigger"), DoCommand("NoSuchCommand"))' \
   --exec '\\\local a, b = rex.new("abc"), rex.new("abc", rex.flags().CASELESS) local c = rex.new("abc") a = nil collectgarbage() collectgarbage() print("REXSHARED", c:match("xABC") == nil, b:match("xABC") == 2, c:match("abc") == 1, pcall(rex.new, "(") == false)' \
   --exec '\\\print("LIBS", bit.test(6, 2), bit.clear(7, 2), utils.tohex(utils.md5("abc")))' \
   --exec '\\\print("BASE64", Base64Encode("swordfish"), Base64Decode("c3dvcmRmaXNo"), Base64Encode(string.rep("a", 60), true):find("\r\n", 1, true))' \
@@ -355,7 +355,8 @@ check "Configuration: alias test with no match says so" 'has "CONFIGTEST No alia
 check "Plugins window: Lua memory per plugin and in all" 'grep -qE "^PLUGINSTEST Plugins - Lua memory [0-9.]+ (KB|MB) in all\|.*TestProbe=[0-9.]+ (KB|MB)" "$T/client1.out"'
 check "Plugins window: Commands lists the aliases as typed, regex ones made readable, menu items left out" 'grep -qF "PLUGINCMDS TestProbe: 5 command(s)||[no group]|  npal *|  probe multi|  probe opt [<number>]   (regex)|  probe target||[probe_modes]|  probe mode [on|off|help|?]   (regex)|" "$T/client1.out"'
 check "Configuration: trigger test runs the line through the triggers" 'has "CONFIG TRIGGER FIRED TEST"'
-check "DoCommand opens the Configuration window" 'has "CONFIGCMD 0 0 30054"'
+check "DoCommand opens the Configuration window" 'has "CONFIGCMD 0 0 0 30054"'
+check "Configure > Variables: lists the world's variables, a new one saved (name in lower case) into the world file" 'has "CONFIGTEST cfgv = hello there|wv = from the world file" && grep -qF "<variable name=\"cfgv\">hello there</variable>" "$T/saved1.mcl"'
 check "Check for Updates names the version, lists the new commit and pulls nothing" 'grep -qF "UPDATES You have Murmur $V. 1 update on GitHub:||$(git log -1 --format="%h %s" --abbrev=7)" "$T/updates.out" && [ "$(git -C "$T/clone" rev-parse HEAD)" = "$(git rev-parse HEAD~1)" ]'
 check "login name change: GetInfo(3), saved into <world>, password untouched" 'has "LOGINNAME renamed" && grep -qF "player=\"renamed\"" "$T/saved1.mcl" && grep -qF "password=\"czNjcmV0O3g=\"" "$T/saved1.mcl"'
 check "a <world> attribute it did not have is added (keypad_enable)" 'grep -qF "keypad_enable=\"y\"" "$T/saved1.mcl" && grep -c "<world" "$T/saved1.mcl" | grep -qx 1'

@@ -3,6 +3,12 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.27.0 - 2026-12-31
+
+- **Configure > Variables...**: the world's own variables, as MUSHclient's Configure > Variables: a
+  list of names and values, and a form to change one, add one (**New**) or delete one. Saved into the
+  world file at once. `DoCommand("ConfigureVariables")` opens it too.
+
 ## 0.26.1 - 2026-12-30
 
 - Variable names ignore case, as in MUSHclient: a world file's `Bag2` is `@bag2` in an alias and

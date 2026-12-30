@@ -381,6 +381,154 @@ QString ItemsPage::runTest(const QString &text)
 
 // The numpad: each key's command, with and without Ctrl (MUSHclient's Configure > Keypad), and the
 // keys plugins use, so a clash shows. A plugin's key wins over the keypad.
+// The world's own variables (MUSHclient's Configure > Variables): name and value, New, Delete,
+// Save. Values are kept as bytes: one saved without a change keeps its bytes even when they are
+// not UTF-8.
+class VariablesPage : public Page {
+public:
+    explicit VariablesPage(World *world, bool narrow);
+    void refresh() override;
+    // Tests (--config Variables:name=value): saves the form as that variable, returns the list
+    QString runTest(const QString &text) override;
+
+private:
+    QMap<QString, QByteArray> &vars() { return m_world->worldScript()->variables; }
+    void selected();
+    void fill(const QString &name);   // empty: a new one
+    bool save();
+    void remove();
+
+    World *m_world;
+    QString m_current;   // the variable in the form; empty: a new one
+    bool m_filling = false;
+    QTableWidget *m_table;
+    QLineEdit *m_name;
+    QPlainTextEdit *m_value;
+};
+
+VariablesPage::VariablesPage(World *world, bool narrow) : m_world(world)
+{
+    m_table = new QTableWidget(0, 2);
+    m_table->setHorizontalHeaderLabels({"Name", "Value"});
+    m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_table->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_table->verticalHeader()->hide();
+    m_table->horizontalHeader()->setStretchLastSection(true);
+    auto *newButton = new QPushButton("New");
+    auto *deleteButton = new QPushButton("Delete");
+    auto *listButtons = new QHBoxLayout;
+    listButtons->addWidget(newButton);
+    listButtons->addWidget(deleteButton);
+    listButtons->addStretch();
+    auto *listSide = new QWidget;
+    auto *listLayout = new QVBoxLayout(listSide);
+    listLayout->setContentsMargins(0, 0, 0, 0);
+    listLayout->addWidget(m_table);
+    listLayout->addLayout(listButtons);
+
+    auto *form = new QFormLayout;
+    m_name = new QLineEdit;
+    m_name->setPlaceholderText("@name in an alias or trigger; GetVariable(\"name\")");
+    form->addRow("Name", m_name);
+    m_value = new QPlainTextEdit;
+    m_value->setTabChangesFocus(true);
+    form->addRow("Value", m_value);
+    auto *saveButton = new QPushButton("Save");
+    saveButton->setToolTip("Keep this variable and save it into the world file");
+    saveButton->setDefault(true);
+    form->addRow("", saveButton);
+    auto *formWidget = new QWidget;
+    formWidget->setLayout(form);
+
+    auto *split = new QSplitter(narrow ? Qt::Vertical : Qt::Horizontal);
+    split->addWidget(listSide);
+    split->addWidget(formWidget);
+    auto *layout = new QVBoxLayout(this);
+    layout->addWidget(split, 1);
+
+    connect(m_table, &QTableWidget::itemSelectionChanged, this, &VariablesPage::selected);
+    connect(newButton, &QPushButton::clicked, this, [this] {
+        m_table->clearSelection();
+        fill(QString());
+        m_name->setFocus();
+    });
+    connect(deleteButton, &QPushButton::clicked, this, &VariablesPage::remove);
+    connect(saveButton, &QPushButton::clicked, this, &VariablesPage::save);
+    refresh();
+    fill(QString());
+}
+
+// Scripts change variables all the time: the list is read again whenever the tab is shown
+void VariablesPage::refresh()
+{
+    m_filling = true;
+    const QMap<QString, QByteArray> &list = vars();
+    m_table->setRowCount(int(list.size()));
+    int r = 0;
+    for (auto it = list.cbegin(); it != list.cend(); ++it, ++r) {
+        m_table->setItem(r, 0, new QTableWidgetItem(it.key()));
+        m_table->setItem(r, 1, new QTableWidgetItem(QString::fromUtf8(it.value()).replace('\n', " ")));
+        if (it.key() == m_current) m_table->selectRow(r);
+    }
+    m_table->resizeColumnToContents(0);
+    m_filling = false;
+}
+
+void VariablesPage::selected()
+{
+    if (m_filling) return;
+    const QList<QTableWidgetItem *> rows = m_table->selectedItems();
+    if (!rows.isEmpty()) fill(m_table->item(rows.first()->row(), 0)->text());
+}
+
+void VariablesPage::fill(const QString &name)
+{
+    m_current = name;
+    m_name->setText(name);
+    m_value->setPlainText(QString::fromUtf8(vars().value(name)));
+}
+
+bool VariablesPage::save()
+{
+    auto fail = [this](const QString &why) { QMessageBox::warning(this, "Configuration", why); return false; };
+    const QString name = Plugin::varKey(m_name->text());
+    if (name.isEmpty()) return fail("Give the variable a name.");
+    if (name.contains(QRegularExpression("\\s"))) return fail("A variable's name has no spaces.");
+    if (name != m_current && vars().contains(name)) return fail(QString("There is already a variable named \"%1\".").arg(name));
+    const QString text = m_value->toPlainText();
+    const QByteArray old = vars().value(m_current);
+    const QByteArray value = !m_current.isEmpty() && text == QString::fromUtf8(old) ? old : text.toUtf8();
+    if (!m_current.isEmpty() && name != m_current) vars().remove(m_current);   // renamed
+    vars()[name] = value;
+    m_current = name;
+    refresh();
+    m_world->saveWorldFile();
+    return true;
+}
+
+void VariablesPage::remove()
+{
+    if (m_current.isEmpty() || !vars().contains(m_current)) return;
+    if (QMessageBox::question(this, "Configuration", QString("Delete the variable \"%1\"?").arg(m_current)) != QMessageBox::Yes) return;
+    vars().remove(m_current);
+    refresh();
+    fill(QString());
+    m_world->saveWorldFile();
+}
+
+QString VariablesPage::runTest(const QString &text)
+{
+    const int eq = int(text.indexOf('='));
+    fill(QString());
+    m_name->setText(text.left(eq));
+    m_value->setPlainText(text.mid(eq + 1));
+    save();
+    QStringList rows;
+    for (int r = 0; r < m_table->rowCount(); ++r) rows << m_table->item(r, 0)->text() + " = " + m_table->item(r, 1)->text();
+    return rows.join("\n");
+}
+
 class KeysPage : public Page {
 public:
     explicit KeysPage(World *world) : m_world(world)
@@ -766,6 +914,7 @@ ConfigDialog::ConfigDialog(World *world, QWidget *parent) : QDialog(parent)
     m_tabs->addTab(new ItemsPage(world, Aliases, narrow), "Aliases");
     m_tabs->addTab(new ItemsPage(world, Triggers, narrow), "Triggers");
     m_tabs->addTab(new ItemsPage(world, Timers, narrow), "Timers");
+    m_tabs->addTab(new VariablesPage(world, narrow), "Variables");
     m_tabs->addTab(new KeysPage(world), "Keys");
     m_tabs->addTab(new MacrosPage(world), "Macros");
     m_tabs->addTab(new OutputPage(world), "Output");

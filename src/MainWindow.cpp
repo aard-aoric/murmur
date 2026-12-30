@@ -222,6 +222,7 @@ MainWindow::MainWindow(World *world) : m_world(world)
     configure->addAction("Aliases...", this, [this] { doCommand("ConfigureAliases"); });
     configure->addAction("Triggers...", this, [this] { doCommand("ConfigureTriggers"); });
     configure->addAction("Timers...", this, [this] { doCommand("ConfigureTimers"); });
+    configure->addAction("Variables...", this, [this] { doCommand("ConfigureVariables"); });
     configure->addAction("Keys...", this, [this] { doCommand("ConfigureKeypad"); });
     configure->addAction("Macros...", this, [this] { doCommand("ConfigureMacros"); });
     configure->addAction("Output...", this, [this] { doCommand("ConfigureOutput"); });
@@ -884,6 +885,7 @@ bool MainWindow::doCommand(const QString &name)
     else if (n == "configurealiases") configDialog()->showTab(ConfigDialog::Aliases);
     else if (n == "configuretriggers" || n == "testtrigger") configDialog()->showTab(ConfigDialog::Triggers);
     else if (n == "configuretimers") configDialog()->showTab(ConfigDialog::Timers);
+    else if (n == "configurevariables") configDialog()->showTab(ConfigDialog::Variables);
     else if (n == "configurekeypad") configDialog()->showTab(ConfigDialog::Keys);
     else if (n == "configuremacros") configDialog()->showTab(ConfigDialog::Macros);
     else if (n.startsWith("macro")) {   // MacroF2, MacroShiftF2, MacroCtrlF2: as pressing the key
