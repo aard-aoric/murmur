@@ -3,6 +3,12 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.27.1 - 2027-01-01
+
+- The Aardwolf mapper no longer stops with "Invalid settings for pen parameter" in some rooms (the
+  Secondary Bridge of Prosper, Agroth): a dashed or dotted line wider than 1 pixel is allowed when it
+  has an end or join style, as in MUSHclient. The mapper draws locked and just-walked exits that way.
+
 ## 0.27.0 - 2026-12-31
 
 - **Configure > Variables...**: the world's own variables, as MUSHclient's Configure > Variables: a

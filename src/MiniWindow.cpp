@@ -21,10 +21,11 @@ struct Painter : QPainter {
 
 // Pen styles as GDI: 0 solid, 1 dash, 2 dot, 3 dash-dot, 4 dash-dot-dot, 5 none, 6 inside frame;
 // 0x100 / 0x200 square / flat ends, 0x1000 / 0x2000 bevel / miter joins. Width 0 = 1 pixel.
+// A patterned pen wider than 1 needs an end or join flag (Fiendish's ValidatePenStyle: a geometric pen).
 bool makePen(long colour, long style, int width, QPen *pen)
 {
     const int kind = int(style & 0x0f);
-    if (kind > 6 || (kind >= 1 && kind <= 4 && width > 1)) return false;
+    if (kind > 6 || (kind >= 1 && kind <= 4 && width > 1 && (style & 0xff00) == 0)) return false;
     if ((style & 0x0f00) > 0x200 || (style & 0xf000) > 0x2000) return false;
     static const Qt::PenStyle kinds[] = {Qt::SolidLine, Qt::DashLine, Qt::DotLine, Qt::DashDotLine,
                                          Qt::DashDotDotLine, Qt::NoPen, Qt::SolidLine};

@@ -95,6 +95,8 @@ function OnPluginInstall()
   check(WindowImageFromWindow("probe", "red", "probeimg"))
   check(WindowImageOp("probe", miniwin.circle_rectangle, 0, 0, 10, 10, 0, miniwin.pen_null, 0, 0, "red"))
   Note("PROBE imageop red " .. tostring(WindowGetPixel("probe", 5, 5) == ColourNameToRGB("red")))
+  -- the r2382 mapper draws locked and recent exits dashed, 2 wide, with flat ends (Prosper, Agroth)
+  Note("PROBE wide dash " .. WindowLine("probe", 0, 0, 20, 0, 0, miniwin.pen_dash + 0x0200, 2) .. " " .. WindowLine("probe", 0, 0, 20, 0, 0, miniwin.pen_dash, 2))
   -- r2382: the mapper asks for the world id, the splitscreen gives PageUp back with RestoreAccelerator
   Note("PROBE worldid " .. tostring(GetWorldID()))
   Accelerator("F9", "probe f9")

@@ -329,6 +329,7 @@ check "sqlite3: prepare/bind, a Lua SQL function, urows, garbage-collected datab
 check "miniwindow: text drawn"             'has "PROBE text width ok true"'
 check "miniwindow: pixel colour"           'has "PROBE pixel blue true"'
 check "WindowImageOp fills with an image (r2382 mapper)" 'has "PROBE imageop red true"'
+check "wide dashed pen with an end flag, not without (r2382 mapper exits)" 'has "PROBE wide dash 0 30066"'
 check "GetWorldID (r2382 mapper)"          'has "PROBE worldid $WORLD_ID"'
 check "RestoreAccelerator drops the key (r2382 splitscreen)" 'has "PROBE restore 0 true"'
 check "notepads: write, replace, \\r\\n text, length, list, save, colour, close" 'has "NOTEPAD true true true np x 1 x 1 0 1 true 1 nil true false"'
