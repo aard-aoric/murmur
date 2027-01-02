@@ -29,6 +29,7 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QWheelEvent>
 #include <QPointer>
 #include <QSocketNotifier>
 #include <csignal>
@@ -241,6 +242,32 @@ int main(int argc, char *argv[])
             }
         });
         clickDelay += 500 + ms + hold + (ms > 0 ? rest - 100 : 0);   // the default rest keeps the old timing
+    }
+
+    // Tests: --wheel X,Y,SEQ = wheel events at X,Y in the output area, 20 ms apart, after the clicks and drags. SEQ:
+    // steps split by '/', each DY[:DX[:PHASE]] (angle units, 120 = a mouse notch; PHASE b, u, m (momentum), e or none),
+    // so a trackpad swipe can be played back.
+    for (int i = 0; i + 1 < args.size(); ++i) {
+        if (args[i] != "--wheel") continue;
+        const QStringList v = args[i + 1].split(',');
+        const QPoint at(v.value(0).toInt(), v.value(1).toInt());
+        const QStringList steps = v.value(2).split('/', Qt::SkipEmptyParts);
+        afterStart(clickDelay, &window, [&window, at, steps] {
+            QWidget *area = window.outputArea();
+            QWidget *target = area->childAt(at);
+            if (!target) target = area;
+            const QPoint local = target->mapFrom(area, at);
+            for (int n = 0; n < steps.size(); ++n)
+                QTimer::singleShot(20 * n, target, [target, local, step = steps[n].split(':')] {
+                    const QString p = step.value(2);
+                    const Qt::ScrollPhase phase = p == "b" ? Qt::ScrollBegin : p == "u" ? Qt::ScrollUpdate
+                        : p == "m" ? Qt::ScrollMomentum : p == "e" ? Qt::ScrollEnd : Qt::NoScrollPhase;
+                    QWheelEvent e(local, target->mapToGlobal(local), QPoint(), QPoint(step.value(1).toInt(), step.value(0).toInt()),
+                                  Qt::NoButton, Qt::NoModifier, phase, false);
+                    QApplication::sendEvent(target, &e);
+                });
+        });
+        clickDelay += 500 + 20 * steps.size();
     }
 
     // Tests: --type TEXT = typed into the input bar and Enter pressed, 0.5 s after start (0.1 s apart), before --exec

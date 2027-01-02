@@ -3,6 +3,12 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## 0.28.1 - 2027-01-03
+
+- Trackpad scrolling on a miniwindow: the small steps are added up to mouse-wheel notches, and sideways
+  steps and momentum no longer count. Two fingers on the mapper zoomed a continent out, then the rest of
+  the swipe zoomed it straight back in.
+
 ## 0.28.0 - 2027-01-03
 
 - macOS: **View > Sound Output > afplay** plays each sound with macOS's own player instead of Qt, one

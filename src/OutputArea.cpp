@@ -34,13 +34,26 @@ protected:
     void mousePressEvent(QMouseEvent *e) override { m_area->mousePressed(e->position().toPoint(), e->button(), e->modifiers(), false); }
     void mouseDoubleClickEvent(QMouseEvent *e) override { m_area->mousePressed(e->position().toPoint(), e->button(), e->modifiers(), true); }
     void mouseReleaseEvent(QMouseEvent *e) override { m_area->mouseReleased(e->position().toPoint()); }
+    // A miniwindow's wheel handler gets one call per wheel notch (120), as in MUSHclient. A trackpad sends a stream of
+    // small steps, sideways ones (y = 0) and momentum after the fingers lift (3 Jan: two fingers zoomed the mapper's
+    // continent out, then the rest of the swipe zoomed it straight back in): added up to notches, sideways steps and
+    // momentum left out, the sum starting again when the direction turns.
     void wheelEvent(QWheelEvent *e) override
     {
-        if (!m_area->wheel(e->position().toPoint(), e->angleDelta().y(), e->modifiers())) e->ignore();
+        const QPoint pos = e->position().toPoint();
+        const int y = e->angleDelta().y();
+        if (e->phase() == Qt::ScrollBegin || (y > 0) != (m_carry > 0)) m_carry = 0;
+        if (y != 0 && e->phase() != Qt::ScrollMomentum) m_carry += y;
+        const int notches = m_carry / 120;
+        m_carry -= notches * 120;
+        bool overWindow = m_area->wheel(pos, 0, e->modifiers());   // 0: nothing to send, only whether a window is there
+        for (int i = 0; i < qAbs(notches); ++i) overWindow = m_area->wheel(pos, notches > 0 ? 120 : -120, e->modifiers());
+        if (!overWindow) e->ignore();   // the output's text scrolls
     }
     void leaveEvent(QEvent *) override { m_area->left(); }
 private:
     OutputArea *m_area;
+    int m_carry = 0;   // wheel steps not yet a whole notch
 };
 
 OutputArea::OutputArea(World *world, QWidget *parent) : QWidget(parent), m_world(world)
@@ -422,7 +435,7 @@ bool OutputArea::wheel(QPoint pos, int delta, Qt::KeyboardModifiers mods)
     MiniWindow *w = hit(pos, &name, &hs);
     if (!w) return false;
     const QString id = wheelSpot(w, pos);
-    if (!id.isEmpty())
+    if (!id.isEmpty() && delta != 0)
         call(w, w->hotspots.at(id).scrollWheel, (delta < 0 ? kScrollBack : 0) | keyFlags(mods) | (long(qAbs(delta)) << 16), id);
     return true;   // over a window: the text underneath does not scroll
 }

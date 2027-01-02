@@ -35,7 +35,7 @@ private:
     void mouseReleased(QPoint pos);
     void pressNow(QPoint pos, Qt::MouseButton button, Qt::KeyboardModifiers mods, bool doubleClick);
     void releaseNow(QPoint pos);
-    bool wheel(QPoint pos, int delta, Qt::KeyboardModifiers mods);
+    bool wheel(QPoint pos, int delta, Qt::KeyboardModifiers mods);   // true over a window; delta 0 = only that, nothing sent
     QString wheelSpot(const MiniWindow *w, QPoint pos) const;   // the hotspot under pos with a wheel handler
     void left();                                  // the mouse left all miniwindows
     MiniWindow *hit(QPoint pos, QString *windowName, QString *hotspotId) const;

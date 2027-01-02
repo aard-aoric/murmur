@@ -201,6 +201,10 @@ session 13 --offline --copy-key --type "wal one" --type "wal two" \
 # a swipe scrolls it and never presses it
 INI_EXTRA="[display]
 touch_scroll=on" session 14 --offline --drag 430,110,430,150,600,700 --drag 430,110,430,150,600
+# a trackpad swipe on a miniwindow that takes the wheel: 6 steps of -40 (2 notches back), sideways steps (y 0),
+# momentum after the fingers lift and a small step the other way; then a mouse notch (+120). It gets 2 back, 1 forward
+# (3 Jan: every step was a call, sideways ones forward: the mapper's continent zoomed out, then straight back in)
+session 24 --offline --wheel "430,130,-40:0:b/-40:0:u/0:30:u/-40:0:u/-40:0:u/0:30:u/-40:0:u/-40:0:u/0:0:e/-40:0:m/-40:0:m/20:0:m/15:0:b/0:0:e/120"
 # following new text, a scroll nobody made by hand does not pause: a plugin's scroll bar let go at the bottom set a
 # position a line short while lines came in fast, and the splitscreen opened (0.18.5, phone). New lines still follow.
 session 16 --offline --exec '\\\for i = 1, 300 do Note("line " .. i) end' \
@@ -376,6 +380,8 @@ check "GetCommandList: history newest first; RepeatLastCommand sends the last ag
   'grep -qxF "CMDLIST wal two|wal one 1" "$T/client13.out" && grep -qxF "REPEAT 0" "$T/client13.out" && [ "$(grep -c "^WORLDALIAS two" "$T/client13.out")" = 2 ] && grep -qxF "INPUT keep" "$T/client13.out"'
 check "touch_scroll: a held finger drags a spot that also scrolls (splitscreen bar), a swipe scrolls it" \
   '[ "$(grep -c "^PROBE hotspot down dw" "$T/client14.out")" = 1 ] && grep -q "^PROBE drag dw" "$T/client14.out" && grep -q "^PROBE hotspot up dw" "$T/client14.out" && grep -q "^PROBE wheel" "$T/client14.out"'
+check "trackpad on a miniwindow: small steps add up to notches (120), sideways steps and momentum do not count" \
+  '[ "$(grep -c "^PROBE wheel back=true" "$T/client24.out")" = 2 ] && [ "$(grep -c "^PROBE wheel back=false" "$T/client24.out")" = 1 ]'
 check "following new text, a scroll not made by hand does not pause (the splitscreen stays shut), new lines follow" 'grep -qxF "LOCKED false true" "$T/client16.out"'
 check "the end as a clip: a drag let go in the scroll bar's last 32 px goes to the end; further back stays; a tap never snaps" 'grep -qxF "SNAPNEAR false" "$T/client17.out" && grep -qxF "SNAPFAR true" "$T/client17.out" && grep -qxF "SNAPTAP true" "$T/client17.out"'
 s18() { grep -qxF -- "$1" "$T/client18.out"; }
