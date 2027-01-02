@@ -3,12 +3,12 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
-## Unreleased
+## 0.28.0 - 2027-01-03
 
+- macOS: **View > Sound Output > afplay** plays each sound with macOS's own player instead of Qt, one
+  program per sound: a sound keeps playing while Murmur is held up.
 - Sound cues (`[sound]` `cue_file=`) carry the time of each sound played or stopped
   (`"time":"22:10:57.123"`), so a sound that was cut off or doubled can be matched against the log.
-- macOS: **View > Sound Output > afplay** plays each sound with macOS's own player instead of Qt, for
-  sounds that stutter when several start at once (a level-up with a kill).
 
 ## 0.27.1 - 2027-01-01
 

@@ -765,8 +765,8 @@ void dropSoundBuffers() { for (QSoundEffect *&fx : soundBuffers) { delete fx; fx
 // View > Sound Output's last choice, for Linux PCs where Qt plays and nothing is heard (28 Dec, Arch: every output
 // silent, no error, while paplay and Wine played): each sound is a run of paplay (PulseAudio's player, PipeWire
 // too), to the system's default output. Its --volume is PulseAudio's scale: 65536 = full, cubic in loudness.
-// afplay (macOS's own player, 2 Jan: level-ups that start 4-5 sounds at once stutter with Qt, one audio stream per
-// sound) takes -v on a plain scale: 1 = as the file is.
+// afplay (macOS's own player: each sound a program of its own, outside Murmur) takes -v on a plain scale: 1 = as the
+// file is.
 QProcess *runPlayer(World *w, const QString &file, bool loop, double db)
 {
     auto *p = new QProcess(w);

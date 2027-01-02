@@ -416,7 +416,7 @@ void setSoundOutput(World *w, const QByteArray &id, const QString &player);
 void playTestClick(World *w, QObject *owner, const std::function<void(const QString &)> &failed);
 
 // View > Sound Output: the outputs as they are when the menu opens (headphones come and go), and on Linux paplay,
-// for PCs where Qt plays and nothing is heard (on macOS afplay, where Qt stutters with many sounds at once). The pick is saved in window.ini and a short click plays there, so the
+// for PCs where Qt plays and nothing is heard (on macOS afplay: each sound a program of its own). The pick is saved in window.ini and a short click plays there, so the
 // player hears which one it is; the output says so, and says when the click could not play.
 void MainWindow::soundOutputMenu(QMenu *menu)
 {
