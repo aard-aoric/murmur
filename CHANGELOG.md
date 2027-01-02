@@ -7,6 +7,8 @@ raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the
 
 - Sound cues (`[sound]` `cue_file=`) carry the time of each sound played or stopped
   (`"time":"22:10:57.123"`), so a sound that was cut off or doubled can be matched against the log.
+- macOS: **View > Sound Output > afplay** plays each sound with macOS's own player instead of Qt, for
+  sounds that stutter when several start at once (a level-up with a kill).
 
 ## 0.27.1 - 2027-01-01
 

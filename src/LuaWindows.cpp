@@ -737,7 +737,7 @@ int L_FlushLog(lua_State *L) { if (world(L)->log) world(L)->log->flush(); return
 // --- sounds: 10 buffers as in MUSHclient; .wav files, relative names are in the sounds folder
 
 QSoundEffect *soundBuffers[10] = {};
-QProcess *soundPlayers[10] = {};   // with [sound] player=paplay: each buffer's sound is that program, not Qt
+QProcess *soundPlayers[10] = {};   // with [sound] player=paplay or afplay: each buffer's sound is that program, not Qt
 
 } // namespace
 
@@ -765,11 +765,15 @@ void dropSoundBuffers() { for (QSoundEffect *&fx : soundBuffers) { delete fx; fx
 // View > Sound Output's last choice, for Linux PCs where Qt plays and nothing is heard (28 Dec, Arch: every output
 // silent, no error, while paplay and Wine played): each sound is a run of paplay (PulseAudio's player, PipeWire
 // too), to the system's default output. Its --volume is PulseAudio's scale: 65536 = full, cubic in loudness.
+// afplay (macOS's own player, 2 Jan: level-ups that start 4-5 sounds at once stutter with Qt, one audio stream per
+// sound) takes -v on a plain scale: 1 = as the file is.
 QProcess *runPlayer(World *w, const QString &file, bool loop, double db)
 {
     auto *p = new QProcess(w);
     p->setProgram(w->soundPlayer);
-    p->setArguments({"--volume=" + QString::number(qRound(std::cbrt(std::pow(10.0, db / 20.0)) * 65536)), file});
+    const double gain = std::pow(10.0, db / 20.0);
+    if (QFileInfo(w->soundPlayer).fileName() == "afplay") p->setArguments({"-v", QString::number(gain, 'f', 3), file});
+    else p->setArguments({"--volume=" + QString::number(qRound(std::cbrt(gain) * 65536)), file});
     p->setProperty("loop", loop);
     QObject::connect(p, &QProcess::finished, p, [p] { if (p->property("loop").toBool()) p->start(); });
     p->start();

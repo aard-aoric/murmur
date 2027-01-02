@@ -256,6 +256,10 @@ printf '#!/bin/sh\necho "$@" >> "%s/played.txt"\nsleep 2\n' "$T" > "$T/fakeplay.
 sed -i.bak '/^output=/d; /^player=/d' "$T/window.ini" && rm -f "$T/window.ini.bak"
 INI_EXTRA="player=$T/fakeplay.sh" session 20 --offline --menu "View>Sound Output>fakeplay.sh" \
   --exec '\\\PlaySound(0, "1beep.wav", false, -20, 0) DoAfterSpecial(1, [[local s = GetSoundStatus(1) StopSound(1) print("PLAYER", s, GetSoundStatus(1))]], 12)'
+# afplay (macOS's own player) takes -v on a plain scale: -20 dB = 0.100 (a stand-in named afplay records it)
+cp "$T/fakeplay.sh" "$T/afplay"
+sed -i.bak '/^output=/d; /^player=/d' "$T/window.ini" && rm -f "$T/window.ini.bak"
+INI_EXTRA="player=$T/afplay" session 23 --offline --exec '\\\PlaySound(0, "1beep.wav", false, -20, 0)'
 # the package's floating input bar sets the input bar's height to 0: it must keep the focus and get the keys
 # (as a player who saw the package's one-time Welcome box: it would hold the keys)
 mkdir -p "$T/state" && printf '<muclient><variables><variable name="showGreeting3">0</variable></variables></muclient>\n' > "$T/state/$WORLD_ID-9f796334ab9ed476ef44f1dc-state.xml"
@@ -463,6 +467,7 @@ check "variable names ignore case: the world file's Bag2 is @bag2 and GetVariabl
 check "SetCommandWindowHeight(0) (floating input bar): the input bar keeps the focus, keys still reach it; OnPluginCommandChanged/SelectionChanged fire" 'grep -qE "^FLOATKEYS 1 \S*zq true true$" "$T/client21.out"'
 check "Ctrl+C (Cmd+C) with the input bar focused and empty: the input bar leaves it to Edit > Copy (copies the output)" 'grep -qxF "COPYKEY claimed=0" "$T/client13.out"'
 check "[sound] player=paplay: PlaySound runs it with paplay's volume (-20 dB = 30419 of 65536) and the file; StopSound ends it" 'grep -qF "PLAYER 1 0" "$T/client20.out" && grep -qE "^--volume=30419 .*/sounds/1beep.wav$" "$T/played.txt"'
+check "[sound] player=afplay: PlaySound runs it with -v on afplay's plain scale (-20 dB = 0.100) and the file" 'grep -qE "^-v 0\.100 .*/sounds/1beep.wav$" "$T/played.txt"'
 check "View > Sound Output: the paplay choice is offered, says so, its click plays through the player at full volume" 'grep -qE "^MENU View>Sound Output>fakeplay.sh checked=1 .*status=Sound output: fakeplay.sh: the system.s sound \\(when Murmur is silent\\)\\. A click plays there now\\.$" "$T/client20.out" && grep -qE "^--volume=65536 .*murmur-test-click.wav$" "$T/played.txt"'
 check "View > Sound Output: the pick plays a click, says so in the output and status bar, saved in window.ini" 'grep -qE "^MENU View>Sound Output>System default checked=1 .*status=Sound output: System default \\(.*\\)\\. A click plays there now\\.$" "$T/client9.out" && grep -qE "^\\[murmur\\] Sound output: System default \\(.*\\)\\. A click plays there now\\.$" "$T/client9.out" && grep -qx "output=" "$T/output9.txt"'
 check "View > Sound Output: a saved output that is not there now is named in the menu" 'grep -qF "MENU View>Sound Output>(the picked output is not there" "$T/client10.out"'
