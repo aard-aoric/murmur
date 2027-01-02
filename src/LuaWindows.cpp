@@ -33,6 +33,7 @@
 #include <QMediaDevices>
 #include <QProcess>
 #include <QSoundEffect>
+#include <QTime>
 #include <QDesktopServices>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -757,6 +758,8 @@ void soundCue(World *w, const QJsonObject &cue)
 }
 
 namespace {
+// when a sound cue happened (local time to the millisecond), to match a sound heard against the log
+QString cueTime() { return QTime::currentTime().toString("HH:mm:ss.zzz"); }
 void dropSoundBuffers() { for (QSoundEffect *&fx : soundBuffers) { delete fx; fx = nullptr; } }
 
 // View > Sound Output's last choice, for Linux PCs where Qt plays and nothing is heard (28 Dec, Arch: every output
@@ -889,7 +892,7 @@ int L_PlaySound(lua_State *L)
     if (!file.isEmpty()) {
         // the file relative to the client folder when it is inside it
         const QString name = file.startsWith(w->appDir) ? file.mid(w->appDir.size()) : file;
-        soundCue(w, {{"play", name}, {"buffer", buffer}, {"loop", loop},
+        soundCue(w, {{"play", name}, {"buffer", buffer}, {"loop", loop}, {"time", cueTime()},
                      {"volume", db}, {"pan", qBound(-100.0, luaL_optnumber(L, 5, 0), 100.0)}});
     }
     return pushCode(L, ec("eOK"));
@@ -909,7 +912,7 @@ int L_StopSound(lua_State *L)
             if (soundBuffers[i]) { soundBuffers[i]->stop(); soundBuffers[i]->setProperty("busy", false); }
             stopPlayer(i);
         }
-    soundCue(world(L), {{"stop", buffer}});   // 0 = all
+    soundCue(world(L), {{"stop", buffer}, {"time", cueTime()}});   // 0 = all
     return pushCode(L, ec("eOK"));
 }
 int L_GetSoundStatus(lua_State *L)   // -1 bad buffer, -2 free, 0 stopped, 1 playing (2 looping)

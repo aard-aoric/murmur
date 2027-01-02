@@ -444,7 +444,7 @@ check "utils.hash is SHA-0 (as MUSHclient; DINV)" 'has "PROBE hash 0164b8a914cd2
 check "Get...Option on/off values are 1/0 (as MUSHclient)" 'has "PROBE option 1 "'
 check "script wildcards escaped (\\ and \")" 'has "PROBE quote [he said \"hi\" \\{ x]"'
 check "two sounds at once get two buffers"    'has "SOUNDS 1 1"'
-check "sound cues: play (relative to the client folder) and stop, one JSON line each" 'grep -qxF "{\"buffer\":1,\"loop\":false,\"pan\":0,\"play\":\"sounds/1beep.wav\",\"volume\":0}" "$T/cues1.txt" && grep -qxF "{\"stop\":2}" "$T/cues1.txt"'
+check "sound cues: play (relative to the client folder) and stop with the time, one JSON line each" 'grep -qxE "\{\"buffer\":1,\"loop\":false,\"pan\":0,\"play\":\"sounds/1beep.wav\",\"time\":\"[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}\",\"volume\":0\}" "$T/cues1.txt" && grep -qxE "\{\"stop\":2,\"time\":\"[0-9:.]{12}\"\}" "$T/cues1.txt"'
 check "expand_variables: @name in match and send" 'has "PROBE expanded [Tester echo> ]" && ! has "Tester echo> {end running}"'
 check "max_output_lines: default 5000, 200 to 500000, smaller drops the oldest at once, saved" 'grep -qxF "MAXLINES 5000 5000 true 0 250 250" "$T/client3.out" && grep -qF "max_output_lines=\"250\"" "$T/saved3.mcl"'
 check "Clear Output Buffer: asks, then empties the output and the line list" 'grep -q "^CONFIRM Are you SURE you want to clear all [0-9]* lines in the output window?" "$T/client3.out" && grep -qx "CLEARED 0" "$T/client3.out" && ! grep -q "Welcome to the fake MUD" "$T/client3.out"'

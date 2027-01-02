@@ -3,6 +3,11 @@
 What changed in Murmur, newest first. Versions are `0.x.y`: a new feature raises `x`, a fix
 raises `y`. Each version has a git tag (`v0.6.0`); `Murmur --version` prints the one you have.
 
+## Unreleased
+
+- Sound cues (`[sound]` `cue_file=`) carry the time of each sound played or stopped
+  (`"time":"22:10:57.123"`), so a sound that was cut off or doubled can be matched against the log.
+
 ## 0.27.1 - 2027-01-01
 
 - The Aardwolf mapper no longer stops with "Invalid settings for pen parameter" in some rooms (the
