@@ -36,7 +36,7 @@
   <alias name="npal" enabled="y" match="npal *" send_to="5" sequence="100">
   <send>said %1</send>
   </alias>
-  <!-- written over several lines like AreaX's 'home': each line is a command of its own -->
+  <!-- written over several lines: each line is a command of its own -->
   <alias enabled="y" match="probe multi" send_to="10" sequence="100">
   <send>
 probe target
